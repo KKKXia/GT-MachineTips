@@ -24,13 +24,18 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private static final int PANEL_WIDTH = 195;
     private static final int PANEL_HEIGHT = 96;
 
-    private static final int FIELD_WIDTH = 175;
-    private static final int FIELD_HEIGHT = 12;
+    private static final int FIELD_WIDTH = 171;
+    private static final int FIELD_HEIGHT = 14;
+
+    private static final int RECIPIENT_LABEL_Y = 24;
+    private static final int RECIPIENT_FIELD_Y = 36;
+    private static final int CONTENT_LABEL_Y = 56;
+    private static final int CONTENT_FIELD_Y = 68;
 
     private static final int LIST_X = 12;
-    private static final int LIST_Y = 46;
+    private static final int LIST_Y = 54;
     private static final int LIST_WIDTH = FIELD_WIDTH;
-    private static final int LIST_ROW_HEIGHT = 10;
+    private static final int LIST_ROW_HEIGHT = 11;
     private static final int LIST_MAX_ROWS = 6;
 
     private final MEGuiTextField recipientField;
@@ -54,6 +59,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         this.recipientField = new MEGuiTextField(FIELD_WIDTH, FIELD_HEIGHT);
         this.recipientField.setMaxStringLength(32);
         this.recipientField.setText(Minecraft.getMinecraft().thePlayer.getCommandSenderName());
+        this.recipientField.setCursorPositionEnd();
 
         this.contentField = new MEGuiTextField(FIELD_WIDTH, FIELD_HEIGHT);
         this.contentField.setMaxStringLength(1000);
@@ -64,9 +70,9 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         super.initGui();
 
         this.recipientField.x = this.guiLeft + 12;
-        this.recipientField.y = this.guiTop + 33;
+        this.recipientField.y = this.guiTop + RECIPIENT_FIELD_Y;
         this.contentField.x = this.guiLeft + 12;
-        this.contentField.y = this.guiTop + 63;
+        this.contentField.y = this.guiTop + CONTENT_FIELD_Y;
 
         this.recipientField.setFocused(true);
         this.refreshPlayers();
@@ -96,6 +102,9 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     @Override
     public void drawBG(int offsetX, int offsetY, int mouseX, int mouseY) {
         this.drawPanel(offsetX, offsetY);
+        drawRect(offsetX + 10, offsetY + 20, offsetX + this.xSize - 10, offsetY + 21, 0xFF373737);
+        this.drawFieldBox(this.recipientField);
+        this.drawFieldBox(this.contentField);
         this.recipientField.drawTextBox();
         this.contentField.drawTextBox();
     }
@@ -106,13 +115,28 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
 
         this.fontRendererObj
             .drawString(StatCollector.translateToLocal("gui.gtmachinetips.terminal.title"), 10, 8, textColor);
+        this.fontRendererObj.drawString(
+            StatCollector.translateToLocal("gui.gtmachinetips.recipient"),
+            12,
+            RECIPIENT_LABEL_Y,
+            textColor);
         this.fontRendererObj
-            .drawString(StatCollector.translateToLocal("gui.gtmachinetips.recipient"), 12, 22, textColor);
-        this.fontRendererObj.drawString(StatCollector.translateToLocal("gui.gtmachinetips.content"), 12, 52, textColor);
+            .drawString(StatCollector.translateToLocal("gui.gtmachinetips.content"), 12, CONTENT_LABEL_Y, textColor);
 
         String hint = StatCollector.translateToLocal("gui.gtmachinetips.hint");
-        this.fontRendererObj
-            .drawString(hint, this.xSize - 7 - this.fontRendererObj.getStringWidth(hint), 78, textColor);
+        this.fontRendererObj.drawString(
+            hint,
+            Math.max(12, this.xSize - 8 - this.fontRendererObj.getStringWidth(hint)),
+            RECIPIENT_LABEL_Y,
+            textColor);
+
+        String counter = this.contentField.getText()
+            .length() + "/1000";
+        this.fontRendererObj.drawString(
+            counter,
+            Math.max(12, this.xSize - 8 - this.fontRendererObj.getStringWidth(counter)),
+            CONTENT_LABEL_Y,
+            textColor);
 
         this.drawPlayerList(mouseX - this.guiLeft, mouseY - this.guiTop);
     }
@@ -168,6 +192,16 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         drawRect(x + 7, y + 7, x + this.xSize - 7, y + this.ySize - 7, 0xFF8B8B8B);
     }
 
+    private void drawFieldBox(MEGuiTextField field) {
+        int left = field.x - 2;
+        int top = field.y - 2;
+        int right = field.x + field.w + 2;
+        int bottom = field.y + field.h + 2;
+
+        drawRect(left, top, right, bottom, field.isFocused() ? 0xFFC6C6C6 : 0xFF373737);
+        drawRect(left + 1, top + 1, right - 1, bottom - 1, 0x80000000);
+    }
+
     private void drawPlayerList(int mouseX, int mouseY) {
         if (!this.recipientField.isFocused()) {
             return;
@@ -182,27 +216,28 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         int listBottom = LIST_Y + rows * LIST_ROW_HEIGHT;
 
         drawRect(LIST_X - 1, LIST_Y - 1, LIST_X + LIST_WIDTH + 1, listBottom + 1, 0xFF000000);
-        drawRect(LIST_X, LIST_Y, LIST_X + LIST_WIDTH, listBottom, 0xFF8B8B8B);
+        drawRect(LIST_X, LIST_Y, LIST_X + LIST_WIDTH, listBottom, 0xFF373737);
+        drawRect(LIST_X + 1, LIST_Y + 1, LIST_X + LIST_WIDTH - 1, listBottom - 1, 0xFF8B8B8B);
 
         int textColor = ColorUtils.guiTextColorGray.getColor();
         for (int i = 0; i < rows; i++) {
             int rowY = LIST_Y + i * LIST_ROW_HEIGHT;
-            boolean hovered = mouseX >= LIST_X && mouseX < LIST_X + LIST_WIDTH
+            boolean hovered = mouseX >= LIST_X + 1 && mouseX < LIST_X + LIST_WIDTH - 1
                 && mouseY >= rowY
                 && mouseY < rowY + LIST_ROW_HEIGHT;
             boolean completing = this.completionPrefix != null && i == this.completionIndex;
 
             if (hovered || completing) {
                 drawRect(
-                    LIST_X,
+                    LIST_X + 1,
                     rowY,
-                    LIST_X + LIST_WIDTH,
+                    LIST_X + LIST_WIDTH - 1,
                     rowY + LIST_ROW_HEIGHT,
                     completing ? 0xFF555555 : 0xFF373737);
             }
 
             this.fontRendererObj
-                .drawString(matches.get(i), LIST_X + 2, rowY + 1, hovered || completing ? 0xFFFFFF : textColor);
+                .drawString(matches.get(i), LIST_X + 3, rowY + 2, hovered || completing ? 0xFFFFFF : textColor);
         }
     }
 
@@ -253,7 +288,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private int getPlayerListIndex(int mouseX, int mouseY) {
         List<String> matches = this.getMatches(this.getDisplayPrefix());
         int rows = Math.min(matches.size(), LIST_MAX_ROWS);
-        if (mouseX < LIST_X || mouseX >= LIST_X + LIST_WIDTH || mouseY < LIST_Y) {
+        if (mouseX < LIST_X + 1 || mouseX >= LIST_X + LIST_WIDTH - 1 || mouseY < LIST_Y) {
             return -1;
         }
 
