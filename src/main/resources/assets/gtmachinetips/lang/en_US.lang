@@ -1,0 +1,5 @@
+item.gtmachinetips.machineTipsTerminal.name=Machine Tips Terminal
+gui.gtmachinetips.terminal.title=Machine Tips Terminal
+gui.gtmachinetips.recipient=Recipient
+gui.gtmachinetips.content=Content
+gui.gtmachinetips.hint=Tab to complete, max 1000 characters

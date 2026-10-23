@@ -1,0 +1,5 @@
+item.gtmachinetips.machineTipsTerminal.name=机器便签终端
+gui.gtmachinetips.terminal.title=机器便签终端
+gui.gtmachinetips.recipient=收件人
+gui.gtmachinetips.content=内容
+gui.gtmachinetips.hint=Tab 补全，最多 1000 字

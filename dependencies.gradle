@@ -41,6 +41,8 @@ elytraModpackVersion {
 dependencies {
     //runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.7.69-GTNH:dev")
     api(gtnhDev("NotEnoughItems"))
+    api(gtnhDev("GT5-Unofficial"))
+    api(gtnhDev("Applied-Energistics-2-Unofficial"))
 }
 
 @SuppressWarnings('GrMethodMayBeStatic')
