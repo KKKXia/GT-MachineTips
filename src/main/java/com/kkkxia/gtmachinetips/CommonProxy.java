@@ -5,6 +5,7 @@ import net.minecraftforge.common.MinecraftForge;
 
 import com.kkkxia.gtmachinetips.item.MachineTipsTerminal;
 
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
@@ -26,6 +27,9 @@ public class CommonProxy {
     // load "Do your mod setup. Build whatever data structures you care about. Register recipes." (Remove if not needed)
     public void init(FMLInitializationEvent event) {
         MinecraftForge.EVENT_BUS.register(new TerminalInteractionHandler());
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new TerminalGuiScheduler());
         NetworkRegistry.INSTANCE.registerGuiHandler(GTMachineTips.instance, new TerminalGuiHandler());
     }
 

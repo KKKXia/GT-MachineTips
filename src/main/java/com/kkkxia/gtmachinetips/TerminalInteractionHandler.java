@@ -28,6 +28,6 @@ public class TerminalInteractionHandler {
         }
 
         event.setCanceled(true);
-        player.openGui(GTMachineTips.instance, TerminalGuiHandler.GUI_ID, event.world, event.x, event.y, event.z);
+        TerminalGuiScheduler.schedule(player, event.world, event.x, event.y, event.z);
     }
 }

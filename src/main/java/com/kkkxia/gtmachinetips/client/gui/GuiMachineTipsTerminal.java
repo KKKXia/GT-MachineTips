@@ -118,6 +118,11 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     }
 
     @Override
+    protected boolean enableSpaceClicking() {
+        return false;
+    }
+
+    @Override
     protected void keyTyped(char character, int key) {
         if (key == Keyboard.KEY_TAB && this.recipientField.isFocused()) {
             this.completePlayerName();
