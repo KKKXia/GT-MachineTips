@@ -10,7 +10,9 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.ForgeDirection;
 
+import com.kkkxia.gtmachinetips.CommonProxy;
 import com.kkkxia.gtmachinetips.TerminalGuiScheduler;
 import com.kkkxia.gtmachinetips.tip.TerminalSelection;
 import com.kkkxia.gtmachinetips.tip.TipMachine;
@@ -18,7 +20,10 @@ import com.kkkxia.gtmachinetips.tip.TipMachine;
 import appeng.items.tools.powered.ToolWirelessTerminal;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import gregtech.api.covers.CoverPlacer;
+import gregtech.api.covers.CoverRegistry;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.interfaces.tileentity.ICoverable;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
 public class MachineTipsTerminal extends ToolWirelessTerminal {
@@ -44,6 +49,9 @@ public class MachineTipsTerminal extends ToolWirelessTerminal {
         if (world.isRemote) {
             return false;
         }
+        if (player.isSneaking()) {
+            return placeCover(player, world, x, y, z, side);
+        }
         return toggleSelectedMachine(stack, player, world, x, y, z);
     }
 
@@ -53,7 +61,42 @@ public class MachineTipsTerminal extends ToolWirelessTerminal {
         if (world.isRemote) {
             return false;
         }
+        if (player.isSneaking()) {
+            return placeCover(player, world, x, y, z, side);
+        }
         return toggleSelectedMachine(stack, player, world, x, y, z);
+    }
+
+    private boolean placeCover(EntityPlayer player, World world, int x, int y, int z, int side) {
+        TileEntity tile = world.getTileEntity(x, y, z);
+        if (!(tile instanceof IGregTechTileEntity gregTechTile) || !(tile instanceof ICoverable coverable)) {
+            return false;
+        }
+
+        IMetaTileEntity metaTile = gregTechTile.getMetaTileEntity();
+        if (metaTile == null) {
+            return false;
+        }
+
+        ForgeDirection direction = ForgeDirection.getOrientation(side);
+        if (direction == ForgeDirection.UNKNOWN) {
+            return false;
+        }
+        if (coverable.hasCoverAtSide(direction)) {
+            player.addChatMessage(new ChatComponentTranslation("gtmachinetips.msg.coverAlreadyExists"));
+            return true;
+        }
+
+        ItemStack coverItem = new ItemStack(CommonProxy.machineTipsCover);
+        CoverPlacer placer = CoverRegistry.getCoverPlacer(coverItem);
+        if (!placer.isCoverPlaceable(direction, coverItem, coverable)
+            || !metaTile.allowCoverOnSide(direction, coverItem)) {
+            player.addChatMessage(new ChatComponentTranslation("gtmachinetips.msg.coverNotPlaceable"));
+            return true;
+        }
+
+        placer.placeCover(player, coverItem, coverable, direction);
+        return true;
     }
 
     private boolean toggleSelectedMachine(ItemStack stack, EntityPlayer player, World world, int x, int y, int z) {

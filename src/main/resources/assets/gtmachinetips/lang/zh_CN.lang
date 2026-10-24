@@ -44,3 +44,5 @@ gui.gtmachinetips.cover.delete=删除
 gui.gtmachinetips.cover.read=已读
 gui.gtmachinetips.cover.empty=该机器暂无便签
 gtmachinetips.msg.machineTipsCover=机器标签覆盖板
+gtmachinetips.msg.coverAlreadyExists=该面已有覆盖板
+gtmachinetips.msg.coverNotPlaceable=该面无法放置覆盖板

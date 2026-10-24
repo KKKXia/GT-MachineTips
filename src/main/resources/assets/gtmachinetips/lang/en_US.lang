@@ -44,3 +44,5 @@ gui.gtmachinetips.cover.delete=Delete
 gui.gtmachinetips.cover.read=Read
 gui.gtmachinetips.cover.empty=No tips for this machine
 gtmachinetips.msg.machineTipsCover=Machine Tips Cover
+gtmachinetips.msg.coverAlreadyExists=This side already has a cover
+gtmachinetips.msg.coverNotPlaceable=Cannot place a cover on this side
