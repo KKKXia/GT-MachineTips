@@ -84,20 +84,19 @@ public final class TipListHandler {
     }
 
     public static void handleDelete(EntityPlayerMP player, UUID id) {
-        if (!(player.openContainer instanceof ContainerMachineTipsTerminal)) {
+        TipStore store = TipStore.get();
+        if (store == null) {
             return;
         }
-        TipStore store = TipStore.get();
-        if (store != null) {
-            store.deleteTip(id, player.getCommandSenderName());
+        store.deleteTip(id, player.getCommandSenderName());
+        // The terminal also needs the refreshed list, the cover GUI relies on its synced values instead.
+        if (player.openContainer instanceof ContainerMachineTipsTerminal) {
+            handleRequest(player);
         }
-        handleRequest(player);
+        MachineTipsStateSender.send(player);
     }
 
     public static void handleMarkRead(EntityPlayerMP player, UUID id) {
-        if (!(player.openContainer instanceof ContainerMachineTipsTerminal)) {
-            return;
-        }
         TipStore store = TipStore.get();
         if (store != null) {
             store.markRead(id, player.getCommandSenderName());

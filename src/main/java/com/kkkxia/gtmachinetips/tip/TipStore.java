@@ -69,6 +69,31 @@ public class TipStore extends WorldSavedData {
         return copy;
     }
 
+    public List<MachineTip> getTipsForMachine(String recipient, int dimension, int x, int y, int z) {
+        List<MachineTip> result = new ArrayList<>();
+        for (MachineTip tip : getTips(recipient)) {
+            for (TipMachine machine : tip.getMachines()) {
+                if (machine.matches(dimension, x, y, z)) {
+                    result.add(tip);
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
+    public List<TipMachine> getMachinePositions(String recipient) {
+        List<TipMachine> result = new ArrayList<>();
+        for (MachineTip tip : getTips(recipient)) {
+            for (TipMachine machine : tip.getMachines()) {
+                if (!result.contains(machine)) {
+                    result.add(machine);
+                }
+            }
+        }
+        return result;
+    }
+
     public MachineTip findTip(UUID id, String recipient) {
         List<MachineTip> list = tips.get(key(recipient));
         if (list == null) {

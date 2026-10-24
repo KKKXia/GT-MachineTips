@@ -36,13 +36,25 @@ public class TipWorldHighlighter {
             return;
         }
 
-        dimension = machine.getDimension();
-        x = machine.getX();
-        y = machine.getY();
-        z = machine.getZ();
-        machineNameKey = machine.getNameKey();
-        machineNameFallback = machine.getNameFallback();
-        sender = tip.getSender();
+        start(
+            machine.getDimension(),
+            machine.getX(),
+            machine.getY(),
+            machine.getZ(),
+            machine.getNameKey(),
+            machine.getNameFallback(),
+            tip.getSender());
+    }
+
+    public static void start(int dimension, int x, int y, int z, String machineNameKey, String machineNameFallback,
+        String sender) {
+        TipWorldHighlighter.dimension = dimension;
+        TipWorldHighlighter.x = x;
+        TipWorldHighlighter.y = y;
+        TipWorldHighlighter.z = z;
+        TipWorldHighlighter.machineNameKey = machineNameKey;
+        TipWorldHighlighter.machineNameFallback = machineNameFallback;
+        TipWorldHighlighter.sender = sender;
         expireAt = System.currentTimeMillis() + DURATION_MS;
     }
 

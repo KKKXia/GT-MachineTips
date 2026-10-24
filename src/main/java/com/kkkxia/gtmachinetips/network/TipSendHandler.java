@@ -70,6 +70,11 @@ public final class TipSendHandler {
         }
 
         send(player, true, TipValidation.MSG_SENT, recipient);
+
+        EntityPlayerMP recipientPlayer = MachineTipsStateSender.findOnline(recipient);
+        if (recipientPlayer != null) {
+            MachineTipsStateSender.send(recipientPlayer);
+        }
     }
 
     private static void send(EntityPlayerMP player, boolean success, String key, String arg) {
