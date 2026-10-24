@@ -5,7 +5,6 @@ gui.gtmachinetips.content=内容
 gui.gtmachinetips.hint=Tab 补全
 gui.gtmachinetips.send=发送
 gui.gtmachinetips.send.tooltip=将便签发送给收件人
-gui.gtmachinetips.machineInfo=%s（%d, %d, %d）· 维度 %d
 gui.gtmachinetips.page.toReceive=切换到接收页
 gui.gtmachinetips.page.toSend=切换到发送页
 gui.gtmachinetips.empty=暂无收到的便签

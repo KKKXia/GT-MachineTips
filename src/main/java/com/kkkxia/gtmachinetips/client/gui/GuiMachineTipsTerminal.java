@@ -15,6 +15,7 @@ import net.minecraft.util.StatCollector;
 
 import org.lwjgl.input.Keyboard;
 
+import com.kkkxia.gtmachinetips.Config;
 import com.kkkxia.gtmachinetips.container.ContainerMachineTipsTerminal;
 import com.kkkxia.gtmachinetips.network.TipNetwork;
 import com.kkkxia.gtmachinetips.network.packet.C2SDeleteTip;
@@ -25,8 +26,11 @@ import com.kkkxia.gtmachinetips.network.packet.C2SSendTip;
 import com.kkkxia.gtmachinetips.tip.TipSummary;
 import com.kkkxia.gtmachinetips.tip.TipValidation;
 
+import appeng.api.config.Settings;
+import appeng.api.config.TerminalStyle;
 import appeng.client.gui.AEBaseGui;
 import appeng.client.gui.widgets.GuiAeButton;
+import appeng.client.gui.widgets.GuiImgButton;
 import appeng.client.gui.widgets.GuiScrollbar;
 import appeng.client.gui.widgets.GuiSimpleImgButton;
 import appeng.client.gui.widgets.MEGuiTextField;
@@ -37,38 +41,30 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 public class GuiMachineTipsTerminal extends AEBaseGui {
 
     private static final int PANEL_WIDTH = 195;
-    private static final int PANEL_HEIGHT = 128;
 
     private static final int FIELD_WIDTH = 171;
     private static final int FIELD_HEIGHT = 14;
 
     private static final int MACHINE_INFO_Y = 24;
-    private static final int RECIPIENT_LABEL_Y = 38;
-    private static final int RECIPIENT_FIELD_Y = 50;
-    private static final int CONTENT_LABEL_Y = 70;
-    private static final int CONTENT_FIELD_Y = 82;
+    private static final int MACHINE_COORDS_Y = 34;
 
     private static final int LIST_X = 12;
-    private static final int LIST_Y = 66;
     private static final int LIST_WIDTH = FIELD_WIDTH;
     private static final int LIST_ROW_HEIGHT = 11;
     private static final int LIST_MAX_ROWS = 6;
 
     private static final int SEND_BUTTON_X = 139;
-    private static final int SEND_BUTTON_Y = 104;
     private static final int SEND_BUTTON_WIDTH = 48;
     private static final int SEND_BUTTON_HEIGHT = 16;
     private static final int SEND_BUTTON_ID = 1;
 
     private static final int STATUS_X = 12;
-    private static final int STATUS_Y = 108;
     private static final int STATUS_MAX_WIDTH = 122;
 
     private static final int RECEIVE_LIST_X = 12;
     private static final int RECEIVE_LIST_Y = 24;
     private static final int RECEIVE_LIST_WIDTH = 160;
     private static final int RECEIVE_ROW_HEIGHT = 22;
-    private static final int RECEIVE_VISIBLE_ROWS = 4;
     private static final int SCROLLBAR_X = 175;
     private static final int SCROLLBAR_WIDTH = 12;
 
@@ -76,7 +72,6 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private static final int DETAIL_MACHINE_Y = 36;
     private static final int DETAIL_BODY_Y = 50;
     private static final int DETAIL_LINE_HEIGHT = 10;
-    private static final int DETAIL_BUTTON_Y = PANEL_HEIGHT - 26;
     private static final int DETAIL_BACK_BUTTON_ID = 2;
     private static final int DETAIL_DELETE_BUTTON_ID = 3;
 
@@ -84,10 +79,12 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private final MEGuiTextField contentField;
 
     private final TileEntity tile;
-    private final String machineInfo;
+    private final String machineNameText;
+    private final String machineCoordsText;
 
     private GuiAeButton sendButton;
     private GuiSimpleImgButton pageButton;
+    private GuiImgButton styleButton;
     private GuiAeButton backButton;
     private GuiAeButton deleteButton;
 
@@ -120,7 +117,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     public GuiMachineTipsTerminal(InventoryPlayer inventory, TileEntity tile) {
         super(new ContainerMachineTipsTerminal(inventory, tile));
         this.xSize = PANEL_WIDTH;
-        this.ySize = PANEL_HEIGHT;
+        this.ySize = this.getPanelHeight();
 
         this.recipientField = new MEGuiTextField(FIELD_WIDTH, FIELD_HEIGHT);
         this.recipientField.setMaxStringLength(32);
@@ -131,17 +128,19 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         this.contentField.setMaxStringLength(1000);
 
         this.tile = tile;
-        this.machineInfo = buildMachineInfo(tile);
+        this.machineNameText = buildMachineName(tile);
+        this.machineCoordsText = buildMachineCoords(tile);
     }
 
     @Override
     public void initGui() {
+        this.ySize = this.getPanelHeight();
         super.initGui();
 
         this.recipientField.x = this.guiLeft + 12;
-        this.recipientField.y = this.guiTop + RECIPIENT_FIELD_Y;
+        this.recipientField.y = this.guiTop + this.getRecipientFieldY();
         this.contentField.x = this.guiLeft + 12;
-        this.contentField.y = this.guiTop + CONTENT_FIELD_Y;
+        this.contentField.y = this.guiTop + this.getContentFieldY();
 
         this.refreshPlayers();
 
@@ -153,13 +152,20 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
                 this.receivePage ? "gui.gtmachinetips.page.toSend" : "gui.gtmachinetips.page.toReceive"));
         this.buttonList.add(this.pageButton);
 
+        this.styleButton = new GuiImgButton(
+            this.guiLeft - 18,
+            this.guiTop + 28,
+            Settings.TERMINAL_STYLE,
+            Config.terminalTall ? TerminalStyle.TALL : TerminalStyle.SMALL);
+        this.buttonList.add(this.styleButton);
+
         if (!this.receivePage) {
             this.recipientField.setFocused(true);
 
             this.sendButton = new GuiAeButton(
                 SEND_BUTTON_ID,
                 this.guiLeft + SEND_BUTTON_X,
-                this.guiTop + SEND_BUTTON_Y,
+                this.guiTop + this.getSendButtonY(),
                 SEND_BUTTON_WIDTH,
                 SEND_BUTTON_HEIGHT,
                 StatCollector.translateToLocal("gui.gtmachinetips.send"),
@@ -180,7 +186,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
             this.backButton = new GuiAeButton(
                 DETAIL_BACK_BUTTON_ID,
                 this.guiLeft + 12,
-                this.guiTop + DETAIL_BUTTON_Y,
+                this.guiTop + this.getDetailButtonY(),
                 48,
                 16,
                 StatCollector.translateToLocal("gui.gtmachinetips.back"),
@@ -188,7 +194,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
             this.deleteButton = new GuiAeButton(
                 DETAIL_DELETE_BUTTON_ID,
                 this.guiLeft + 64,
-                this.guiTop + DETAIL_BUTTON_Y,
+                this.guiTop + this.getDetailButtonY(),
                 48,
                 16,
                 StatCollector.translateToLocal("gui.gtmachinetips.delete"),
@@ -196,23 +202,71 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
             this.buttonList.add(this.backButton);
             this.buttonList.add(this.deleteButton);
 
+            int lines = this.getDetailVisibleLines();
             this.scrollbar.setLeft(SCROLLBAR_X)
                 .setTop(DETAIL_BODY_Y)
                 .setWidth(SCROLLBAR_WIDTH)
-                .setHeight(RECEIVE_VISIBLE_ROWS * DETAIL_LINE_HEIGHT);
-            this.scrollbar
-                .setRange(0, Math.max(0, this.detailLines.size() - RECEIVE_VISIBLE_ROWS), RECEIVE_VISIBLE_ROWS);
+                .setHeight(lines * DETAIL_LINE_HEIGHT);
+            this.scrollbar.setRange(0, Math.max(0, this.detailLines.size() - lines), lines);
         } else {
             this.backButton = null;
             this.deleteButton = null;
 
+            int rows = this.getReceiveVisibleRows();
             this.scrollbar.setLeft(SCROLLBAR_X)
                 .setTop(RECEIVE_LIST_Y)
                 .setWidth(SCROLLBAR_WIDTH)
-                .setHeight(RECEIVE_VISIBLE_ROWS * RECEIVE_ROW_HEIGHT);
-            this.scrollbar.setRange(0, Math.max(0, this.tips.size() - RECEIVE_VISIBLE_ROWS), RECEIVE_VISIBLE_ROWS);
+                .setHeight(rows * RECEIVE_ROW_HEIGHT);
+            this.scrollbar.setRange(0, Math.max(0, this.tips.size() - rows), rows);
         }
         this.setScrollBar(this.scrollbar);
+    }
+
+    private int getPanelHeight() {
+        if (this.receivePage) {
+            return Config.terminalTall ? 188 : 128;
+        }
+        return Config.terminalTall ? 150 : 128;
+    }
+
+    private int getReceiveVisibleRows() {
+        return Config.terminalTall ? 7 : 4;
+    }
+
+    private int getDetailVisibleLines() {
+        return Math.max(1, (this.getPanelHeight() - 34 - DETAIL_BODY_Y) / DETAIL_LINE_HEIGHT);
+    }
+
+    private int getRecipientLabelY() {
+        return Config.terminalTall ? 52 : 38;
+    }
+
+    private int getRecipientFieldY() {
+        return Config.terminalTall ? 64 : 50;
+    }
+
+    private int getContentLabelY() {
+        return Config.terminalTall ? 84 : 70;
+    }
+
+    private int getContentFieldY() {
+        return Config.terminalTall ? 96 : 82;
+    }
+
+    private int getSendButtonY() {
+        return Config.terminalTall ? 122 : 104;
+    }
+
+    private int getStatusY() {
+        return Config.terminalTall ? 126 : 108;
+    }
+
+    private int getPlayerListY() {
+        return this.getRecipientFieldY() + FIELD_HEIGHT + 2;
+    }
+
+    private int getDetailButtonY() {
+        return this.getPanelHeight() - 26;
     }
 
     @Override
@@ -258,33 +312,31 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     public void drawFG(int offsetX, int offsetY, int mouseX, int mouseY) {
         int textColor = ColorUtils.guiTextColorGray.getColor();
 
+        this.fontRendererObj
+            .drawString(StatCollector.translateToLocal("gui.gtmachinetips.terminal.title"), 10, 8, textColor);
+
         if (this.receivePage) {
             this.drawReceiveFG(mouseX - this.guiLeft, mouseY - this.guiTop, textColor);
             return;
         }
 
-        this.fontRendererObj
-            .drawString(StatCollector.translateToLocal("gui.gtmachinetips.terminal.title"), 10, 8, textColor);
-        if (!this.machineInfo.isEmpty()) {
-            this.fontRendererObj.drawString(
-                this.fontRendererObj.trimStringToWidth(this.machineInfo, FIELD_WIDTH),
-                12,
-                MACHINE_INFO_Y,
-                textColor);
-        }
+        this.drawMachineInfo(textColor);
         this.fontRendererObj.drawString(
             StatCollector.translateToLocal("gui.gtmachinetips.recipient"),
             12,
-            RECIPIENT_LABEL_Y,
+            this.getRecipientLabelY(),
             textColor);
-        this.fontRendererObj
-            .drawString(StatCollector.translateToLocal("gui.gtmachinetips.content"), 12, CONTENT_LABEL_Y, textColor);
+        this.fontRendererObj.drawString(
+            StatCollector.translateToLocal("gui.gtmachinetips.content"),
+            12,
+            this.getContentLabelY(),
+            textColor);
 
         String hint = StatCollector.translateToLocal("gui.gtmachinetips.hint");
         this.fontRendererObj.drawString(
             hint,
             Math.max(12, this.xSize - 8 - this.fontRendererObj.getStringWidth(hint)),
-            RECIPIENT_LABEL_Y,
+            this.getRecipientLabelY(),
             textColor);
 
         String counter = this.contentField.getText()
@@ -292,7 +344,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         this.fontRendererObj.drawString(
             counter,
             Math.max(12, this.xSize - 8 - this.fontRendererObj.getStringWidth(counter)),
-            CONTENT_LABEL_Y,
+            this.getContentLabelY(),
             textColor);
 
         this.drawPlayerList(mouseX - this.guiLeft, mouseY - this.guiTop);
@@ -301,13 +353,40 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
             this.fontRendererObj.drawString(
                 this.fontRendererObj.trimStringToWidth(this.statusMessage, STATUS_MAX_WIDTH),
                 STATUS_X,
-                STATUS_Y,
+                this.getStatusY(),
                 this.statusError ? 0xAA0000 : 0x006600);
         }
     }
 
+    private void drawMachineInfo(int textColor) {
+        if (Config.terminalTall) {
+            this.fontRendererObj.drawString(
+                this.fontRendererObj.trimStringToWidth(this.machineNameText, FIELD_WIDTH),
+                12,
+                MACHINE_INFO_Y,
+                textColor);
+            this.fontRendererObj.drawString(
+                this.fontRendererObj.trimStringToWidth(this.machineCoordsText, FIELD_WIDTH),
+                12,
+                MACHINE_COORDS_Y,
+                textColor);
+            return;
+        }
+
+        String line = this.machineNameText.isEmpty() ? this.machineCoordsText
+            : this.machineNameText + " · " + this.machineCoordsText;
+        this.fontRendererObj
+            .drawString(this.fontRendererObj.trimStringToWidth(line, FIELD_WIDTH), 12, MACHINE_INFO_Y, textColor);
+    }
+
     @Override
     protected void actionPerformed(GuiButton button) {
+        if (button == this.styleButton) {
+            Config.setTerminalTall(!Config.terminalTall);
+            this.reinitalize();
+            return;
+        }
+
         if (button == this.pageButton) {
             this.togglePage();
             return;
@@ -451,11 +530,8 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         this.statusMessage = StatCollector.translateToLocalFormatted(key, arg == null ? "" : arg);
     }
 
-    private static String buildMachineInfo(TileEntity tile) {
-        if (!(tile instanceof IGregTechTileEntity gtTile)) {
-            return "";
-        }
-        IMetaTileEntity mte = gtTile.getMetaTileEntity();
+    private static String buildMachineName(TileEntity tile) {
+        IMetaTileEntity mte = getMetaTileEntity(tile);
         if (mte == null) {
             return "";
         }
@@ -464,18 +540,28 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         if (name == null || name.isEmpty()) {
             name = mte.getMetaName();
         }
-        if (name == null) {
-            name = "";
+        return name == null ? "" : name;
+    }
+
+    private static String buildMachineCoords(TileEntity tile) {
+        if (getMetaTileEntity(tile) == null) {
+            return "";
         }
 
         int dimension = tile.getWorldObj() == null ? 0 : tile.getWorldObj().provider.dimensionId;
         return StatCollector.translateToLocalFormatted(
-            "gui.gtmachinetips.machineInfo",
-            name,
+            "gui.gtmachinetips.tip.coords",
             tile.xCoord,
             tile.yCoord,
             tile.zCoord,
             dimension);
+    }
+
+    private static IMetaTileEntity getMetaTileEntity(TileEntity tile) {
+        if (!(tile instanceof IGregTechTileEntity gtTile)) {
+            return null;
+        }
+        return gtTile.getMetaTileEntity();
     }
 
     @Override
@@ -544,7 +630,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
             return -1;
         }
 
-        int listBottom = RECEIVE_LIST_Y + RECEIVE_VISIBLE_ROWS * RECEIVE_ROW_HEIGHT;
+        int listBottom = RECEIVE_LIST_Y + this.getReceiveVisibleRows() * RECEIVE_ROW_HEIGHT;
         if (localY < RECEIVE_LIST_Y || localY >= listBottom) {
             return -1;
         }
@@ -563,7 +649,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     }
 
     private void drawTipList(int mouseX, int mouseY, int textColor) {
-        int listCenterY = RECEIVE_LIST_Y + RECEIVE_VISIBLE_ROWS * RECEIVE_ROW_HEIGHT / 2 - 4;
+        int listCenterY = RECEIVE_LIST_Y + this.getReceiveVisibleRows() * RECEIVE_ROW_HEIGHT / 2 - 4;
 
         if (this.tipsLoading) {
             this.drawCenteredText("gui.gtmachinetips.loading", listCenterY, textColor);
@@ -575,7 +661,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         }
 
         int scroll = this.scrollbar.getCurrentScroll();
-        int end = Math.min(this.tips.size(), scroll + RECEIVE_VISIBLE_ROWS);
+        int end = Math.min(this.tips.size(), scroll + this.getReceiveVisibleRows());
         for (int i = scroll; i < end; i++) {
             int rowY = RECEIVE_LIST_Y + (i - scroll) * RECEIVE_ROW_HEIGHT;
             TipSummary tip = this.tips.get(i);
@@ -649,7 +735,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         }
 
         int scroll = this.scrollbar.getCurrentScroll();
-        int end = Math.min(this.detailLines.size(), scroll + RECEIVE_VISIBLE_ROWS);
+        int end = Math.min(this.detailLines.size(), scroll + this.getDetailVisibleLines());
         for (int i = scroll; i < end; i++) {
             this.fontRendererObj
                 .drawString(this.detailLines.get(i), 12, DETAIL_BODY_Y + (i - scroll) * DETAIL_LINE_HEIGHT, 0x202020);
@@ -706,15 +792,16 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         }
 
         int rows = Math.min(matches.size(), LIST_MAX_ROWS);
-        int listBottom = LIST_Y + rows * LIST_ROW_HEIGHT;
+        int listY = this.getPlayerListY();
+        int listBottom = listY + rows * LIST_ROW_HEIGHT;
 
-        drawRect(LIST_X - 1, LIST_Y - 1, LIST_X + LIST_WIDTH + 1, listBottom + 1, 0xFF000000);
-        drawRect(LIST_X, LIST_Y, LIST_X + LIST_WIDTH, listBottom, 0xFF373737);
-        drawRect(LIST_X + 1, LIST_Y + 1, LIST_X + LIST_WIDTH - 1, listBottom - 1, 0xFF8B8B8B);
+        drawRect(LIST_X - 1, listY - 1, LIST_X + LIST_WIDTH + 1, listBottom + 1, 0xFF000000);
+        drawRect(LIST_X, listY, LIST_X + LIST_WIDTH, listBottom, 0xFF373737);
+        drawRect(LIST_X + 1, listY + 1, LIST_X + LIST_WIDTH - 1, listBottom - 1, 0xFF8B8B8B);
 
         int textColor = ColorUtils.guiTextColorGray.getColor();
         for (int i = 0; i < rows; i++) {
-            int rowY = LIST_Y + i * LIST_ROW_HEIGHT;
+            int rowY = listY + i * LIST_ROW_HEIGHT;
             boolean hovered = mouseX >= LIST_X + 1 && mouseX < LIST_X + LIST_WIDTH - 1
                 && mouseY >= rowY
                 && mouseY < rowY + LIST_ROW_HEIGHT;
@@ -781,11 +868,12 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private int getPlayerListIndex(int mouseX, int mouseY) {
         List<String> matches = this.getMatches(this.getDisplayPrefix());
         int rows = Math.min(matches.size(), LIST_MAX_ROWS);
-        if (mouseX < LIST_X + 1 || mouseX >= LIST_X + LIST_WIDTH - 1 || mouseY < LIST_Y) {
+        int listY = this.getPlayerListY();
+        if (mouseX < LIST_X + 1 || mouseX >= LIST_X + LIST_WIDTH - 1 || mouseY < listY) {
             return -1;
         }
 
-        int row = (mouseY - LIST_Y) / LIST_ROW_HEIGHT;
+        int row = (mouseY - listY) / LIST_ROW_HEIGHT;
         return row >= 0 && row < rows ? row : -1;
     }
 }

@@ -5,7 +5,6 @@ gui.gtmachinetips.content=Content
 gui.gtmachinetips.hint=Tab to complete
 gui.gtmachinetips.send=Send
 gui.gtmachinetips.send.tooltip=Send this tip to the recipient
-gui.gtmachinetips.machineInfo=%s (%d, %d, %d) · dim %d
 gui.gtmachinetips.page.toReceive=Show received tips
 gui.gtmachinetips.page.toSend=Show send page
 gui.gtmachinetips.empty=No tips received
