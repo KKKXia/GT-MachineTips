@@ -24,3 +24,5 @@ gtmachinetips.msg.invalidTip=便签不存在
 gtmachinetips.msg.noTerminal=请手持机器便签终端发送
 gui.gtmachinetips.preview=预览
 gui.gtmachinetips.preview.empty=暂无内容
+gui.gtmachinetips.locate=定位
+gtmachinetips.msg.otherDimension=机器在其他维度

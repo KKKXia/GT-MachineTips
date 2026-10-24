@@ -1,6 +1,9 @@
 package com.kkkxia.gtmachinetips;
 
+import net.minecraftforge.common.MinecraftForge;
+
 import com.kkkxia.gtmachinetips.client.network.TipClientNetwork;
+import com.kkkxia.gtmachinetips.client.render.TipWorldHighlighter;
 
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 
@@ -12,6 +15,7 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void init(FMLInitializationEvent event) {
         super.init(event);
+        MinecraftForge.EVENT_BUS.register(new TipWorldHighlighter());
         TipClientNetwork.init();
     }
 

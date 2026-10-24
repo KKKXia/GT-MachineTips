@@ -24,3 +24,5 @@ gtmachinetips.msg.invalidTip=Tip not found
 gtmachinetips.msg.noTerminal=Hold the Machine Tips Terminal to send
 gui.gtmachinetips.preview=Preview
 gui.gtmachinetips.preview.empty=No content yet
+gui.gtmachinetips.locate=Locate
+gtmachinetips.msg.otherDimension=The machine is in another dimension

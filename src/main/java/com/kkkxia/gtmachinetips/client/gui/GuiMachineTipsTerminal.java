@@ -8,14 +8,17 @@ import java.util.Locale;
 import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityClientPlayerMP;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.StatCollector;
 
 import org.lwjgl.input.Keyboard;
 
 import com.kkkxia.gtmachinetips.Config;
+import com.kkkxia.gtmachinetips.client.render.TipWorldHighlighter;
 import com.kkkxia.gtmachinetips.container.ContainerMachineTipsTerminal;
 import com.kkkxia.gtmachinetips.network.TipNetwork;
 import com.kkkxia.gtmachinetips.network.packet.C2SDeleteTip;
@@ -80,6 +83,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private static final int DETAIL_MACHINE_Y = 36;
     private static final int DETAIL_BODY_Y = 50;
     private static final int DETAIL_LINE_HEIGHT = 10;
+    private static final int DETAIL_LOCATE_BUTTON_ID = 4;
     private static final int DETAIL_BACK_BUTTON_ID = 2;
     private static final int DETAIL_DELETE_BUTTON_ID = 3;
 
@@ -93,6 +97,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private GuiAeButton sendButton;
     private GuiSimpleImgButton pageButton;
     private GuiImgButton styleButton;
+    private GuiAeButton locateButton;
     private GuiAeButton backButton;
     private GuiAeButton deleteButton;
 
@@ -186,6 +191,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
 
             this.backButton = null;
             this.deleteButton = null;
+            this.locateButton = null;
             this.setScrollBar(null);
             return;
         }
@@ -195,9 +201,17 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         this.contentField.setFocused(false);
 
         if (this.detailOpen) {
+            this.locateButton = new GuiAeButton(
+                DETAIL_LOCATE_BUTTON_ID,
+                this.guiLeft + 12,
+                this.guiTop + this.getDetailButtonY(),
+                48,
+                16,
+                StatCollector.translateToLocal("gui.gtmachinetips.locate"),
+                "");
             this.backButton = new GuiAeButton(
                 DETAIL_BACK_BUTTON_ID,
-                this.guiLeft + 12,
+                this.guiLeft + 64,
                 this.guiTop + this.getDetailButtonY(),
                 48,
                 16,
@@ -205,12 +219,13 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
                 "");
             this.deleteButton = new GuiAeButton(
                 DETAIL_DELETE_BUTTON_ID,
-                this.guiLeft + 64,
+                this.guiLeft + 116,
                 this.guiTop + this.getDetailButtonY(),
                 48,
                 16,
                 StatCollector.translateToLocal("gui.gtmachinetips.delete"),
                 "");
+            this.buttonList.add(this.locateButton);
             this.buttonList.add(this.backButton);
             this.buttonList.add(this.deleteButton);
 
@@ -221,6 +236,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
                 .setHeight(lines * DETAIL_LINE_HEIGHT);
             this.scrollbar.setRange(0, Math.max(0, this.detailLines.size() - lines), lines);
         } else {
+            this.locateButton = null;
             this.backButton = null;
             this.deleteButton = null;
 
@@ -474,6 +490,10 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         }
 
         if (this.receivePage) {
+            if (button == this.locateButton) {
+                this.locateSelectedTip();
+                return;
+            }
             if (button == this.backButton) {
                 this.clearDetail();
                 this.reinitalize();
@@ -596,6 +616,36 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         this.clearDetail();
         this.tipsLoading = true;
         this.reinitalize();
+    }
+
+    private void locateSelectedTip() {
+        TipSummary tip = this.selectedTip;
+        if (tip == null) {
+            return;
+        }
+
+        EntityClientPlayerMP player = Minecraft.getMinecraft().thePlayer;
+        if (player.worldObj.provider.dimensionId != tip.getDimension()) {
+            this.showStatus("gtmachinetips.msg.otherDimension", "", true);
+            player.addChatMessage(new ChatComponentTranslation("gtmachinetips.msg.otherDimension"));
+            return;
+        }
+
+        player.closeScreen();
+
+        double dx = tip.getX() + 0.5 - player.posX;
+        double dy = tip.getY() + 0.5 - (player.posY + player.getEyeHeight());
+        double dz = tip.getZ() + 0.5 - player.posZ;
+        float yaw = (float) (Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0F;
+        float pitch = (float) (-(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * 180.0 / Math.PI));
+        pitch = Math.max(-90f, Math.min(90f, pitch));
+
+        player.rotationYaw = yaw;
+        player.rotationPitch = pitch;
+        player.prevRotationYaw = yaw;
+        player.prevRotationPitch = pitch;
+
+        TipWorldHighlighter.start(tip);
     }
 
     public void onSendResult(boolean success, String key, String arg) {
