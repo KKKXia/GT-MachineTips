@@ -14,9 +14,10 @@ public class TipSummary {
     private final int z;
     private final String preview;
     private boolean read;
+    private final int machineCount;
 
     public TipSummary(UUID id, String sender, String machineNameKey, String machineNameFallback, int dimension, int x,
-        int y, int z, String preview, boolean read) {
+        int y, int z, String preview, boolean read, int machineCount) {
         this.id = id;
         this.sender = sender;
         this.machineNameKey = machineNameKey;
@@ -27,6 +28,7 @@ public class TipSummary {
         this.z = z;
         this.preview = preview;
         this.read = read;
+        this.machineCount = machineCount;
     }
 
     public UUID getId() {
@@ -67,6 +69,10 @@ public class TipSummary {
 
     public boolean isRead() {
         return read;
+    }
+
+    public int getMachineCount() {
+        return machineCount;
     }
 
     public void markRead() {

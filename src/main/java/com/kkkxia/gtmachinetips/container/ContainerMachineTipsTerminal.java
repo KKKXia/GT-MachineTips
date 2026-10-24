@@ -2,8 +2,12 @@ package com.kkkxia.gtmachinetips.container;
 
 import java.util.Arrays;
 
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+
+import com.kkkxia.gtmachinetips.tip.TerminalSelection;
 
 import appeng.container.AEBaseContainer;
 import appeng.container.guisync.GuiSync;
@@ -16,11 +20,35 @@ public class ContainerMachineTipsTerminal extends AEBaseContainer {
     @GuiSync(1)
     public String playerList = "";
 
+    @GuiSync(2)
+    public boolean selecting;
+
+    @GuiSync(3)
+    public String machinesBlob = "";
+
     public ContainerMachineTipsTerminal(InventoryPlayer inventory) {
         super(inventory, new TerminalGuiItem(inventory.player.getHeldItem(), inventory.currentItem));
         if (!inventory.player.worldObj.isRemote) {
             this.playerList = collectOnlinePlayers();
         }
+    }
+
+    @Override
+    public void detectAndSendChanges() {
+        if (this.getInventoryPlayer().player instanceof EntityPlayerMP) {
+            ItemStack held = this.getInventoryPlayer().player.getHeldItem();
+            boolean heldSelecting = TerminalSelection.isSelecting(held);
+            String blob = TerminalSelection.encode(held);
+
+            if (this.selecting != heldSelecting) {
+                this.selecting = heldSelecting;
+            }
+            if (!blob.equals(this.machinesBlob)) {
+                this.machinesBlob = blob;
+            }
+        }
+
+        super.detectAndSendChanges();
     }
 
     private static String collectOnlinePlayers() {

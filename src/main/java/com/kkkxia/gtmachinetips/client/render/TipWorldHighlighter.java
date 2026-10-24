@@ -10,6 +10,7 @@ import net.minecraftforge.client.event.RenderWorldLastEvent;
 
 import org.lwjgl.opengl.GL11;
 
+import com.kkkxia.gtmachinetips.tip.TipMachine;
 import com.kkkxia.gtmachinetips.tip.TipSummary;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -30,17 +31,17 @@ public class TipWorldHighlighter {
     private static String sender;
     private static long expireAt;
 
-    public static void start(TipSummary tip) {
-        if (tip == null) {
+    public static void start(TipSummary tip, TipMachine machine) {
+        if (tip == null || machine == null) {
             return;
         }
 
-        dimension = tip.getDimension();
-        x = tip.getX();
-        y = tip.getY();
-        z = tip.getZ();
-        machineNameKey = tip.getMachineNameKey();
-        machineNameFallback = tip.getMachineNameFallback();
+        dimension = machine.getDimension();
+        x = machine.getX();
+        y = machine.getY();
+        z = machine.getZ();
+        machineNameKey = machine.getNameKey();
+        machineNameFallback = machine.getNameFallback();
         sender = tip.getSender();
         expireAt = System.currentTimeMillis() + DURATION_MS;
     }

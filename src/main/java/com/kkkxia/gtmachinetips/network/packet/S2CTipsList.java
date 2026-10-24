@@ -50,9 +50,22 @@ public class S2CTipsList implements IMessage {
             int x = buf.readInt();
             int y = buf.readInt();
             int z = buf.readInt();
+            int machineCount = buf.readInt();
             String preview = ByteBufUtils.readUTF8String(buf);
             boolean read = buf.readBoolean();
-            list.add(new TipSummary(id, sender, machineKey, machineFallback, dimension, x, y, z, preview, read));
+            list.add(
+                new TipSummary(
+                    id,
+                    sender,
+                    machineKey,
+                    machineFallback,
+                    dimension,
+                    x,
+                    y,
+                    z,
+                    preview,
+                    read,
+                    machineCount));
         }
         this.tips = list;
     }
@@ -73,6 +86,7 @@ public class S2CTipsList implements IMessage {
             buf.writeInt(tip.getX());
             buf.writeInt(tip.getY());
             buf.writeInt(tip.getZ());
+            buf.writeInt(tip.getMachineCount());
             ByteBufUtils.writeUTF8String(buf, tip.getPreview() == null ? "" : tip.getPreview());
             buf.writeBoolean(tip.isRead());
         }

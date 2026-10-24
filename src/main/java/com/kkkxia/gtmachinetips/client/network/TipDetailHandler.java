@@ -16,7 +16,7 @@ public class TipDetailHandler implements IMessageHandler<S2CTipDetail, IMessage>
         Minecraft.getMinecraft()
             .func_152344_a(() -> {
                 if (Minecraft.getMinecraft().currentScreen instanceof GuiMachineTipsTerminal gui) {
-                    gui.onTipDetail(message.getId(), message.getContent());
+                    gui.onTipDetail(message.getId(), message.getContent(), message.getMachines());
                 }
             });
         return null;

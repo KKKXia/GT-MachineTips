@@ -10,6 +10,7 @@ import com.kkkxia.gtmachinetips.container.ContainerMachineTipsTerminal;
 import com.kkkxia.gtmachinetips.network.packet.S2CTipDetail;
 import com.kkkxia.gtmachinetips.network.packet.S2CTipsList;
 import com.kkkxia.gtmachinetips.tip.MachineTip;
+import com.kkkxia.gtmachinetips.tip.TipMachine;
 import com.kkkxia.gtmachinetips.tip.TipStore;
 import com.kkkxia.gtmachinetips.tip.TipSummary;
 
@@ -47,18 +48,21 @@ public final class TipListHandler {
             if (machineNameFallback != null && machineNameFallback.length() > MAX_MACHINE_NAME_LENGTH) {
                 machineNameFallback = machineNameFallback.substring(0, MAX_MACHINE_NAME_LENGTH);
             }
+            TipMachine first = tip.getFirstMachine();
             summaries.add(
                 new TipSummary(
                     tip.getId(),
                     tip.getSender(),
                     tip.getMachineNameKey(),
                     machineNameFallback,
-                    tip.getDimension(),
-                    tip.getX(),
-                    tip.getY(),
-                    tip.getZ(),
+                    first == null ? 0 : first.getDimension(),
+                    first == null ? 0 : first.getX(),
+                    first == null ? 0 : first.getY(),
+                    first == null ? 0 : first.getZ(),
                     preview,
-                    tip.isRead()));
+                    tip.isRead(),
+                    tip.getMachines()
+                        .size()));
         }
 
         TipNetwork.INSTANCE.sendTo(new S2CTipsList(summaries), player);
@@ -75,7 +79,7 @@ public final class TipListHandler {
 
         MachineTip tip = store.findTip(id, player.getCommandSenderName());
         if (tip != null) {
-            TipNetwork.INSTANCE.sendTo(new S2CTipDetail(tip.getId(), tip.getContent()), player);
+            TipNetwork.INSTANCE.sendTo(new S2CTipDetail(tip.getId(), tip.getContent(), tip.getMachines()), player);
         }
     }
 

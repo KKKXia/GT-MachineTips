@@ -1,52 +1,42 @@
 package com.kkkxia.gtmachinetips.tip;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraftforge.common.util.Constants;
 
 public class MachineTip {
 
     private final UUID id;
     private final String sender;
     private final String recipient;
-    private final int dimension;
-    private final int x;
-    private final int y;
-    private final int z;
-    private final String machineNameKey;
-    private final String machineNameFallback;
+    private final List<TipMachine> machines;
     private final String content;
     private final long createdAt;
     private boolean read;
 
-    public MachineTip(UUID id, String sender, String recipient, int dimension, int x, int y, int z,
-        String machineNameKey, String machineNameFallback, String content, long createdAt, boolean read) {
+    public MachineTip(UUID id, String sender, String recipient, List<TipMachine> machines, String content,
+        long createdAt, boolean read) {
         this.id = id;
         this.sender = sender;
         this.recipient = recipient;
-        this.dimension = dimension;
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.machineNameKey = machineNameKey;
-        this.machineNameFallback = machineNameFallback;
+        List<TipMachine> copy = machines == null ? Collections.emptyList() : machines;
+        this.machines = Collections.unmodifiableList(new ArrayList<>(copy));
         this.content = content;
         this.createdAt = createdAt;
         this.read = read;
     }
 
-    public static MachineTip create(String sender, String recipient, int dimension, int x, int y, int z,
-        String machineNameKey, String machineNameFallback, String content) {
+    public static MachineTip create(String sender, String recipient, List<TipMachine> machines, String content) {
         return new MachineTip(
             UUID.randomUUID(),
             sender,
             recipient,
-            dimension,
-            x,
-            y,
-            z,
-            machineNameKey,
-            machineNameFallback,
+            machines,
             content,
             System.currentTimeMillis(),
             false);
@@ -64,28 +54,42 @@ public class MachineTip {
         return recipient;
     }
 
+    public List<TipMachine> getMachines() {
+        return machines;
+    }
+
+    public TipMachine getFirstMachine() {
+        return machines.isEmpty() ? null : machines.get(0);
+    }
+
     public int getDimension() {
-        return dimension;
+        TipMachine first = getFirstMachine();
+        return first == null ? 0 : first.getDimension();
     }
 
     public int getX() {
-        return x;
+        TipMachine first = getFirstMachine();
+        return first == null ? 0 : first.getX();
     }
 
     public int getY() {
-        return y;
+        TipMachine first = getFirstMachine();
+        return first == null ? 0 : first.getY();
     }
 
     public int getZ() {
-        return z;
+        TipMachine first = getFirstMachine();
+        return first == null ? 0 : first.getZ();
     }
 
     public String getMachineNameKey() {
-        return machineNameKey;
+        TipMachine first = getFirstMachine();
+        return first == null ? "" : first.getNameKey();
     }
 
     public String getMachineNameFallback() {
-        return machineNameFallback;
+        TipMachine first = getFirstMachine();
+        return first == null ? "" : first.getNameFallback();
     }
 
     public String getContent() {
@@ -108,12 +112,11 @@ public class MachineTip {
         tag.setString("id", id.toString());
         tag.setString("sender", nullToEmpty(sender));
         tag.setString("recipient", nullToEmpty(recipient));
-        tag.setInteger("dim", dimension);
-        tag.setInteger("x", x);
-        tag.setInteger("y", y);
-        tag.setInteger("z", z);
-        tag.setString("machineKey", nullToEmpty(machineNameKey));
-        tag.setString("machineName", nullToEmpty(machineNameFallback));
+        NBTTagList list = new NBTTagList();
+        for (TipMachine machine : machines) {
+            list.appendTag(machine.writeToNBT(new NBTTagCompound()));
+        }
+        tag.setTag("machines", list);
         tag.setString("content", nullToEmpty(content));
         tag.setLong("created", createdAt);
         tag.setBoolean("read", read);
@@ -127,16 +130,31 @@ public class MachineTip {
         } catch (IllegalArgumentException e) {
             return null;
         }
+
+        List<TipMachine> machines;
+        if (tag.hasKey("machines", Constants.NBT.TAG_LIST)) {
+            NBTTagList list = tag.getTagList("machines", Constants.NBT.TAG_COMPOUND);
+            int count = Math.min(list.tagCount(), TipMachine.MAX_MACHINES);
+            machines = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                machines.add(TipMachine.fromNBT(list.getCompoundTagAt(i)));
+            }
+        } else {
+            machines = Collections.singletonList(
+                new TipMachine(
+                    tag.getInteger("dim"),
+                    tag.getInteger("x"),
+                    tag.getInteger("y"),
+                    tag.getInteger("z"),
+                    tag.getString("machineKey"),
+                    tag.getString("machineName")));
+        }
+
         return new MachineTip(
             id,
             tag.getString("sender"),
             tag.getString("recipient"),
-            tag.getInteger("dim"),
-            tag.getInteger("x"),
-            tag.getInteger("y"),
-            tag.getInteger("z"),
-            tag.getString("machineKey"),
-            tag.getString("machineName"),
+            machines,
             tag.getString("content"),
             tag.getLong("created"),
             tag.getBoolean("read"));
