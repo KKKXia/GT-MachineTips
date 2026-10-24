@@ -22,3 +22,5 @@ gtmachinetips.msg.machineInvalid=该机器已失效
 gtmachinetips.msg.inboxFull=收件人收件箱已满
 gtmachinetips.msg.invalidTip=便签不存在
 gtmachinetips.msg.noTerminal=请手持机器便签终端发送
+gui.gtmachinetips.preview=预览
+gui.gtmachinetips.preview.empty=暂无内容

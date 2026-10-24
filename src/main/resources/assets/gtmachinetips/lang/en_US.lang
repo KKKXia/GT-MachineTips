@@ -22,3 +22,5 @@ gtmachinetips.msg.machineInvalid=The machine is no longer valid
 gtmachinetips.msg.inboxFull=The recipient's inbox is full
 gtmachinetips.msg.invalidTip=Tip not found
 gtmachinetips.msg.noTerminal=Hold the Machine Tips Terminal to send
+gui.gtmachinetips.preview=Preview
+gui.gtmachinetips.preview.empty=No content yet

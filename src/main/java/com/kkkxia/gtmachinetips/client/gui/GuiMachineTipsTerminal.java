@@ -45,6 +45,14 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private static final int FIELD_WIDTH = 171;
     private static final int FIELD_HEIGHT = 14;
 
+    private static final int PREVIEW_X = 12;
+    private static final int PREVIEW_WIDTH = FIELD_WIDTH;
+    private static final int PREVIEW_LABEL_GAP = 12;
+    private static final int PREVIEW_TEXT_X = 16;
+    private static final int PREVIEW_TEXT_WIDTH = 165;
+    private static final int PREVIEW_TEXT_OFFSET_Y = 4;
+    private static final int PREVIEW_LINE_HEIGHT = 10;
+
     private static final int MACHINE_INFO_Y = 24;
     private static final int MACHINE_COORDS_Y = 34;
 
@@ -114,6 +122,9 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private String cachedLookupPrefix;
     private List<String> cachedMatches = Collections.emptyList();
 
+    private String cachedPreviewText;
+    private List<String> cachedPreviewLines = Collections.emptyList();
+
     public GuiMachineTipsTerminal(InventoryPlayer inventory, TileEntity tile) {
         super(new ContainerMachineTipsTerminal(inventory, tile));
         this.xSize = PANEL_WIDTH;
@@ -135,6 +146,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     @Override
     public void initGui() {
         this.ySize = this.getPanelHeight();
+        this.cachedPreviewText = null;
         super.initGui();
 
         this.recipientField.x = this.guiLeft + 12;
@@ -223,18 +235,16 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     }
 
     private int getPanelHeight() {
-        if (this.receivePage) {
-            return Config.terminalTall ? 188 : 128;
-        }
-        return Config.terminalTall ? 150 : 128;
+        int available = Math.max(160, this.height - 40);
+        return Config.terminalTall ? Math.min(available, 420) : Math.min(available, 220);
     }
 
     private int getReceiveVisibleRows() {
-        return Config.terminalTall ? 7 : 4;
+        return Math.max(4, (this.getPanelHeight() - RECEIVE_LIST_Y - 18) / RECEIVE_ROW_HEIGHT);
     }
 
     private int getDetailVisibleLines() {
-        return Math.max(1, (this.getPanelHeight() - 34 - DETAIL_BODY_Y) / DETAIL_LINE_HEIGHT);
+        return Math.max(4, (this.getPanelHeight() - 34 - DETAIL_BODY_Y) / DETAIL_LINE_HEIGHT);
     }
 
     private int getRecipientLabelY() {
@@ -254,11 +264,23 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     }
 
     private int getSendButtonY() {
-        return Config.terminalTall ? 122 : 104;
+        return this.getPanelHeight() - 26;
     }
 
     private int getStatusY() {
-        return Config.terminalTall ? 126 : 108;
+        return this.getPanelHeight() - 22;
+    }
+
+    private int getPreviewTop() {
+        return this.getContentFieldY() + FIELD_HEIGHT + 6;
+    }
+
+    private int getPreviewBoxTop() {
+        return this.getPreviewTop() + PREVIEW_LABEL_GAP;
+    }
+
+    private int getPreviewBottom() {
+        return this.getPanelHeight() - 34;
     }
 
     private int getPlayerListY() {
@@ -306,6 +328,20 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         this.drawFieldBox(this.contentField);
         this.recipientField.drawTextBox();
         this.contentField.drawTextBox();
+        this.drawPreviewBox(offsetX, offsetY);
+    }
+
+    private void drawPreviewBox(int offsetX, int offsetY) {
+        int boxTop = this.getPreviewBoxTop();
+        int boxBottom = this.getPreviewBottom();
+        if (boxBottom <= boxTop) {
+            return;
+        }
+
+        int left = offsetX + PREVIEW_X;
+        int right = offsetX + PREVIEW_X + PREVIEW_WIDTH;
+        drawRect(left, offsetY + boxTop, right, offsetY + boxBottom, 0xFF373737);
+        drawRect(left + 1, offsetY + boxTop + 1, right - 1, offsetY + boxBottom - 1, 0x40000000);
     }
 
     @Override
@@ -347,6 +383,8 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
             this.getContentLabelY(),
             textColor);
 
+        this.drawPreview();
+
         this.drawPlayerList(mouseX - this.guiLeft, mouseY - this.guiTop);
 
         if (this.statusTicks > 0 && !this.statusMessage.isEmpty()) {
@@ -356,6 +394,49 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
                 this.getStatusY(),
                 this.statusError ? 0xAA0000 : 0x006600);
         }
+    }
+
+    private void drawPreview() {
+        this.fontRendererObj.drawString(
+            StatCollector.translateToLocal("gui.gtmachinetips.preview"),
+            PREVIEW_X,
+            this.getPreviewTop(),
+            ColorUtils.guiTextColorGray.getColor());
+
+        int boxTop = this.getPreviewBoxTop();
+        int boxBottom = this.getPreviewBottom();
+        if (boxBottom <= boxTop) {
+            return;
+        }
+
+        String content = this.contentField.getText();
+        if (content == null || content.isEmpty()) {
+            this.fontRendererObj.drawString(
+                StatCollector.translateToLocal("gui.gtmachinetips.preview.empty"),
+                PREVIEW_TEXT_X,
+                boxTop + PREVIEW_TEXT_OFFSET_Y,
+                0x808080);
+            return;
+        }
+
+        List<String> lines = this.getPreviewLines(content);
+        int maxLines = Math.max(0, (boxBottom - boxTop) / PREVIEW_LINE_HEIGHT);
+        int end = Math.min(lines.size(), maxLines);
+        for (int i = 0; i < end; i++) {
+            this.fontRendererObj.drawString(
+                lines.get(i),
+                PREVIEW_TEXT_X,
+                boxTop + PREVIEW_TEXT_OFFSET_Y + i * PREVIEW_LINE_HEIGHT,
+                0xFFFFFF);
+        }
+    }
+
+    private List<String> getPreviewLines(String content) {
+        if (!content.equals(this.cachedPreviewText)) {
+            this.cachedPreviewText = content;
+            this.cachedPreviewLines = this.fontRendererObj.listFormattedStringToWidth(content, PREVIEW_TEXT_WIDTH);
+        }
+        return this.cachedPreviewLines;
     }
 
     private void drawMachineInfo(int textColor) {
