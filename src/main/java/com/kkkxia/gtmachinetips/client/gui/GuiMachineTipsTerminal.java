@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
@@ -16,11 +17,18 @@ import org.lwjgl.input.Keyboard;
 
 import com.kkkxia.gtmachinetips.container.ContainerMachineTipsTerminal;
 import com.kkkxia.gtmachinetips.network.TipNetwork;
+import com.kkkxia.gtmachinetips.network.packet.C2SDeleteTip;
+import com.kkkxia.gtmachinetips.network.packet.C2SMarkRead;
+import com.kkkxia.gtmachinetips.network.packet.C2SRequestTipDetail;
+import com.kkkxia.gtmachinetips.network.packet.C2SRequestTips;
 import com.kkkxia.gtmachinetips.network.packet.C2SSendTip;
+import com.kkkxia.gtmachinetips.tip.TipSummary;
 import com.kkkxia.gtmachinetips.tip.TipValidation;
 
 import appeng.client.gui.AEBaseGui;
 import appeng.client.gui.widgets.GuiAeButton;
+import appeng.client.gui.widgets.GuiScrollbar;
+import appeng.client.gui.widgets.GuiSimpleImgButton;
 import appeng.client.gui.widgets.MEGuiTextField;
 import appeng.core.localization.ColorUtils;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -56,6 +64,22 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private static final int STATUS_Y = 108;
     private static final int STATUS_MAX_WIDTH = 122;
 
+    private static final int RECEIVE_LIST_X = 12;
+    private static final int RECEIVE_LIST_Y = 24;
+    private static final int RECEIVE_LIST_WIDTH = 160;
+    private static final int RECEIVE_ROW_HEIGHT = 22;
+    private static final int RECEIVE_VISIBLE_ROWS = 4;
+    private static final int SCROLLBAR_X = 175;
+    private static final int SCROLLBAR_WIDTH = 12;
+
+    private static final int DETAIL_HEADER_Y = 24;
+    private static final int DETAIL_MACHINE_Y = 36;
+    private static final int DETAIL_BODY_Y = 50;
+    private static final int DETAIL_LINE_HEIGHT = 10;
+    private static final int DETAIL_BUTTON_Y = PANEL_HEIGHT - 26;
+    private static final int DETAIL_BACK_BUTTON_ID = 2;
+    private static final int DETAIL_DELETE_BUTTON_ID = 3;
+
     private final MEGuiTextField recipientField;
     private final MEGuiTextField contentField;
 
@@ -63,6 +87,21 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private final String machineInfo;
 
     private GuiAeButton sendButton;
+    private GuiSimpleImgButton pageButton;
+    private GuiAeButton backButton;
+    private GuiAeButton deleteButton;
+
+    private final GuiScrollbar scrollbar = new GuiScrollbar();
+
+    private boolean receivePage;
+    private List<TipSummary> tips = Collections.emptyList();
+    private boolean tipsLoading;
+
+    private boolean detailOpen;
+    private boolean detailLoading;
+    private TipSummary selectedTip;
+    private String detailContent;
+    private List<String> detailLines = Collections.emptyList();
 
     private int statusTicks;
     private boolean statusError;
@@ -104,18 +143,76 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         this.contentField.x = this.guiLeft + 12;
         this.contentField.y = this.guiTop + CONTENT_FIELD_Y;
 
-        this.recipientField.setFocused(true);
         this.refreshPlayers();
 
-        this.sendButton = new GuiAeButton(
-            SEND_BUTTON_ID,
-            this.guiLeft + SEND_BUTTON_X,
-            this.guiTop + SEND_BUTTON_Y,
-            SEND_BUTTON_WIDTH,
-            SEND_BUTTON_HEIGHT,
-            StatCollector.translateToLocal("gui.gtmachinetips.send"),
-            StatCollector.translateToLocal("gui.gtmachinetips.send.tooltip"));
-        this.buttonList.add(this.sendButton);
+        this.pageButton = new GuiSimpleImgButton(
+            this.guiLeft - 18,
+            this.guiTop + 8,
+            this.receivePage ? 48 : 49,
+            StatCollector.translateToLocal(
+                this.receivePage ? "gui.gtmachinetips.page.toSend" : "gui.gtmachinetips.page.toReceive"));
+        this.buttonList.add(this.pageButton);
+
+        if (!this.receivePage) {
+            this.recipientField.setFocused(true);
+
+            this.sendButton = new GuiAeButton(
+                SEND_BUTTON_ID,
+                this.guiLeft + SEND_BUTTON_X,
+                this.guiTop + SEND_BUTTON_Y,
+                SEND_BUTTON_WIDTH,
+                SEND_BUTTON_HEIGHT,
+                StatCollector.translateToLocal("gui.gtmachinetips.send"),
+                StatCollector.translateToLocal("gui.gtmachinetips.send.tooltip"));
+            this.buttonList.add(this.sendButton);
+
+            this.backButton = null;
+            this.deleteButton = null;
+            this.setScrollBar(null);
+            return;
+        }
+
+        this.sendButton = null;
+        this.recipientField.setFocused(false);
+        this.contentField.setFocused(false);
+
+        if (this.detailOpen) {
+            this.backButton = new GuiAeButton(
+                DETAIL_BACK_BUTTON_ID,
+                this.guiLeft + 12,
+                this.guiTop + DETAIL_BUTTON_Y,
+                48,
+                16,
+                StatCollector.translateToLocal("gui.gtmachinetips.back"),
+                "");
+            this.deleteButton = new GuiAeButton(
+                DETAIL_DELETE_BUTTON_ID,
+                this.guiLeft + 64,
+                this.guiTop + DETAIL_BUTTON_Y,
+                48,
+                16,
+                StatCollector.translateToLocal("gui.gtmachinetips.delete"),
+                "");
+            this.buttonList.add(this.backButton);
+            this.buttonList.add(this.deleteButton);
+
+            this.scrollbar.setLeft(SCROLLBAR_X)
+                .setTop(DETAIL_BODY_Y)
+                .setWidth(SCROLLBAR_WIDTH)
+                .setHeight(RECEIVE_VISIBLE_ROWS * DETAIL_LINE_HEIGHT);
+            this.scrollbar
+                .setRange(0, Math.max(0, this.detailLines.size() - RECEIVE_VISIBLE_ROWS), RECEIVE_VISIBLE_ROWS);
+        } else {
+            this.backButton = null;
+            this.deleteButton = null;
+
+            this.scrollbar.setLeft(SCROLLBAR_X)
+                .setTop(RECEIVE_LIST_Y)
+                .setWidth(SCROLLBAR_WIDTH)
+                .setHeight(RECEIVE_VISIBLE_ROWS * RECEIVE_ROW_HEIGHT);
+            this.scrollbar.setRange(0, Math.max(0, this.tips.size() - RECEIVE_VISIBLE_ROWS), RECEIVE_VISIBLE_ROWS);
+        }
+        this.setScrollBar(this.scrollbar);
     }
 
     @Override
@@ -146,6 +243,11 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     public void drawBG(int offsetX, int offsetY, int mouseX, int mouseY) {
         this.drawPanel(offsetX, offsetY);
         drawRect(offsetX + 10, offsetY + 20, offsetX + this.xSize - 10, offsetY + 21, 0xFF373737);
+
+        if (this.receivePage) {
+            return;
+        }
+
         this.drawFieldBox(this.recipientField);
         this.drawFieldBox(this.contentField);
         this.recipientField.drawTextBox();
@@ -155,6 +257,11 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     @Override
     public void drawFG(int offsetX, int offsetY, int mouseX, int mouseY) {
         int textColor = ColorUtils.guiTextColorGray.getColor();
+
+        if (this.receivePage) {
+            this.drawReceiveFG(mouseX - this.guiLeft, mouseY - this.guiTop, textColor);
+            return;
+        }
 
         this.fontRendererObj
             .drawString(StatCollector.translateToLocal("gui.gtmachinetips.terminal.title"), 10, 8, textColor);
@@ -201,6 +308,25 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
 
     @Override
     protected void actionPerformed(GuiButton button) {
+        if (button == this.pageButton) {
+            this.togglePage();
+            return;
+        }
+
+        if (this.receivePage) {
+            if (button == this.backButton) {
+                this.clearDetail();
+                this.reinitalize();
+                return;
+            }
+            if (button == this.deleteButton) {
+                this.deleteSelectedTip();
+                return;
+            }
+            super.actionPerformed(button);
+            return;
+        }
+
         if (button != this.sendButton) {
             super.actionPerformed(button);
             return;
@@ -219,6 +345,97 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         }
 
         TipNetwork.INSTANCE.sendToServer(new C2SSendTip(recipient, content));
+    }
+
+    private void togglePage() {
+        this.receivePage = !this.receivePage;
+        this.clearDetail();
+
+        if (this.receivePage) {
+            this.recipientField.setFocused(false);
+            this.contentField.setFocused(false);
+            this.tipsLoading = true;
+            TipNetwork.INSTANCE.sendToServer(new C2SRequestTips());
+        }
+
+        this.reinitalize();
+    }
+
+    private void clearDetail() {
+        this.detailOpen = false;
+        this.detailLoading = false;
+        this.selectedTip = null;
+        this.detailContent = null;
+        this.detailLines = Collections.emptyList();
+    }
+
+    private void openDetail(TipSummary tip) {
+        this.selectedTip = tip;
+        this.detailOpen = true;
+        this.detailContent = null;
+        this.detailLines = Collections.emptyList();
+        this.detailLoading = true;
+
+        if (!tip.isRead()) {
+            tip.markRead();
+            TipNetwork.INSTANCE.sendToServer(
+                new C2SMarkRead(
+                    tip.getId()
+                        .toString()));
+        }
+        TipNetwork.INSTANCE.sendToServer(
+            new C2SRequestTipDetail(
+                tip.getId()
+                    .toString()));
+
+        this.reinitalize();
+    }
+
+    public void onTipDetail(UUID id, String content) {
+        if (this.selectedTip == null || !this.selectedTip.getId()
+            .equals(id)) {
+            return;
+        }
+
+        this.detailContent = content == null ? "" : content;
+        this.detailLines = this.fontRendererObj.listFormattedStringToWidth(this.detailContent, RECEIVE_LIST_WIDTH);
+        this.detailLoading = false;
+        this.reinitalize();
+    }
+
+    public void onTipsList(List<TipSummary> list) {
+        this.tips = list == null ? Collections.emptyList() : list;
+        this.tipsLoading = false;
+
+        if (this.selectedTip != null && !containsTip(this.selectedTip.getId())) {
+            this.clearDetail();
+        }
+
+        this.reinitalize();
+    }
+
+    private boolean containsTip(UUID id) {
+        for (TipSummary tip : this.tips) {
+            if (tip.getId()
+                .equals(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void deleteSelectedTip() {
+        if (this.selectedTip == null) {
+            return;
+        }
+
+        TipNetwork.INSTANCE.sendToServer(
+            new C2SDeleteTip(
+                this.selectedTip.getId()
+                    .toString()));
+        this.clearDetail();
+        this.tipsLoading = true;
+        this.reinitalize();
     }
 
     public void onSendResult(boolean success, String key, String arg) {
@@ -268,6 +485,11 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
 
     @Override
     protected void keyTyped(char character, int key) {
+        if (this.receivePage) {
+            super.keyTyped(character, key);
+            return;
+        }
+
         if (key == Keyboard.KEY_TAB && this.recipientField.isFocused()) {
             this.completePlayerName();
             return;
@@ -287,6 +509,18 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         int localX = xCoord - this.guiLeft;
         int localY = yCoord - this.guiTop;
 
+        if (this.receivePage) {
+            if (!this.detailOpen && btn == 0) {
+                int index = this.getTipIndex(localX, localY);
+                if (index >= 0) {
+                    this.openDetail(this.tips.get(index));
+                    return;
+                }
+            }
+            super.mouseClicked(xCoord, yCoord, btn);
+            return;
+        }
+
         if (btn == 0 && this.recipientField.isFocused()) {
             int index = this.getPlayerListIndex(localX, localY);
             if (index >= 0) {
@@ -303,6 +537,145 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         this.contentField.mouseClicked(xCoord, yCoord, btn);
         this.resetCompletion();
         super.mouseClicked(xCoord, yCoord, btn);
+    }
+
+    private int getTipIndex(int localX, int localY) {
+        if (localX < RECEIVE_LIST_X || localX > RECEIVE_LIST_X + RECEIVE_LIST_WIDTH) {
+            return -1;
+        }
+
+        int listBottom = RECEIVE_LIST_Y + RECEIVE_VISIBLE_ROWS * RECEIVE_ROW_HEIGHT;
+        if (localY < RECEIVE_LIST_Y || localY >= listBottom) {
+            return -1;
+        }
+
+        int row = (localY - RECEIVE_LIST_Y) / RECEIVE_ROW_HEIGHT;
+        int index = this.scrollbar.getCurrentScroll() + row;
+        return index >= 0 && index < this.tips.size() ? index : -1;
+    }
+
+    private void drawReceiveFG(int mouseX, int mouseY, int textColor) {
+        if (this.detailOpen && this.selectedTip != null) {
+            this.drawTipDetail(textColor);
+        } else {
+            this.drawTipList(mouseX, mouseY, textColor);
+        }
+    }
+
+    private void drawTipList(int mouseX, int mouseY, int textColor) {
+        int listCenterY = RECEIVE_LIST_Y + RECEIVE_VISIBLE_ROWS * RECEIVE_ROW_HEIGHT / 2 - 4;
+
+        if (this.tipsLoading) {
+            this.drawCenteredText("gui.gtmachinetips.loading", listCenterY, textColor);
+            return;
+        }
+        if (this.tips.isEmpty()) {
+            this.drawCenteredText("gui.gtmachinetips.empty", listCenterY, textColor);
+            return;
+        }
+
+        int scroll = this.scrollbar.getCurrentScroll();
+        int end = Math.min(this.tips.size(), scroll + RECEIVE_VISIBLE_ROWS);
+        for (int i = scroll; i < end; i++) {
+            int rowY = RECEIVE_LIST_Y + (i - scroll) * RECEIVE_ROW_HEIGHT;
+            TipSummary tip = this.tips.get(i);
+
+            boolean hovered = mouseX >= RECEIVE_LIST_X && mouseX <= RECEIVE_LIST_X + RECEIVE_LIST_WIDTH
+                && mouseY >= rowY
+                && mouseY < rowY + RECEIVE_ROW_HEIGHT;
+            if (hovered) {
+                drawRect(
+                    RECEIVE_LIST_X,
+                    rowY,
+                    RECEIVE_LIST_X + RECEIVE_LIST_WIDTH,
+                    rowY + RECEIVE_ROW_HEIGHT,
+                    0x40000000);
+            }
+
+            if (!tip.isRead()) {
+                drawRect(14, rowY + 5, 17, rowY + 8, 0xFFFFD24A);
+            }
+
+            String sender = tip.getSender() == null ? "" : tip.getSender();
+            String firstLine = sender + " · " + machineDisplay(tip);
+            this.fontRendererObj.drawString(
+                this.fontRendererObj.trimStringToWidth(firstLine, RECEIVE_LIST_WIDTH - 8),
+                20,
+                rowY + 3,
+                tip.isRead() ? textColor : 0xFFFFFF);
+
+            String secondLine = "(" + tip.getX()
+                + ", "
+                + tip.getY()
+                + ", "
+                + tip.getZ()
+                + ") · "
+                + (tip.getPreview() == null ? "" : tip.getPreview());
+            this.fontRendererObj.drawString(
+                this.fontRendererObj.trimStringToWidth(secondLine, RECEIVE_LIST_WIDTH),
+                14,
+                rowY + 12,
+                textColor);
+        }
+    }
+
+    private void drawTipDetail(int textColor) {
+        TipSummary tip = this.selectedTip;
+        String sender = tip.getSender() == null ? "" : tip.getSender();
+
+        String header = StatCollector.translateToLocalFormatted("gui.gtmachinetips.detail.title", sender);
+        this.fontRendererObj.drawString(
+            this.fontRendererObj.trimStringToWidth(header, RECEIVE_LIST_WIDTH),
+            12,
+            DETAIL_HEADER_Y,
+            textColor);
+
+        String machineLine = machineDisplay(tip) + " · "
+            + StatCollector.translateToLocalFormatted(
+                "gui.gtmachinetips.tip.coords",
+                tip.getX(),
+                tip.getY(),
+                tip.getZ(),
+                tip.getDimension());
+        this.fontRendererObj.drawString(
+            this.fontRendererObj.trimStringToWidth(machineLine, RECEIVE_LIST_WIDTH),
+            12,
+            DETAIL_MACHINE_Y,
+            textColor);
+
+        if (this.detailLoading || this.detailContent == null) {
+            this.drawCenteredText("gui.gtmachinetips.loading", DETAIL_BODY_Y, textColor);
+            return;
+        }
+
+        int scroll = this.scrollbar.getCurrentScroll();
+        int end = Math.min(this.detailLines.size(), scroll + RECEIVE_VISIBLE_ROWS);
+        for (int i = scroll; i < end; i++) {
+            this.fontRendererObj
+                .drawString(this.detailLines.get(i), 12, DETAIL_BODY_Y + (i - scroll) * DETAIL_LINE_HEIGHT, 0x202020);
+        }
+    }
+
+    private void drawCenteredText(String key, int y, int color) {
+        String text = StatCollector.translateToLocal(key);
+        int x = RECEIVE_LIST_X + (RECEIVE_LIST_WIDTH - this.fontRendererObj.getStringWidth(text)) / 2;
+        this.fontRendererObj.drawString(text, x, y, color);
+    }
+
+    private static String machineDisplay(TipSummary tip) {
+        String key = tip.getMachineNameKey();
+        if (key != null && !key.isEmpty() && !"GT5U.gui.title.unknown".equals(key)) {
+            String translated = StatCollector.translateToLocal(key);
+            if (!translated.equals(key)) {
+                return translated;
+            }
+        }
+
+        String fallback = tip.getMachineNameFallback();
+        if (fallback != null && !fallback.isEmpty()) {
+            return fallback;
+        }
+        return StatCollector.translateToLocal("gui.gtmachinetips.unknownMachine");
     }
 
     private void drawPanel(int x, int y) {
