@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiButton;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.StatCollector;
@@ -14,32 +15,58 @@ import net.minecraft.util.StatCollector;
 import org.lwjgl.input.Keyboard;
 
 import com.kkkxia.gtmachinetips.container.ContainerMachineTipsTerminal;
+import com.kkkxia.gtmachinetips.network.TipNetwork;
+import com.kkkxia.gtmachinetips.network.packet.C2SSendTip;
+import com.kkkxia.gtmachinetips.tip.TipValidation;
 
 import appeng.client.gui.AEBaseGui;
+import appeng.client.gui.widgets.GuiAeButton;
 import appeng.client.gui.widgets.MEGuiTextField;
 import appeng.core.localization.ColorUtils;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
 public class GuiMachineTipsTerminal extends AEBaseGui {
 
     private static final int PANEL_WIDTH = 195;
-    private static final int PANEL_HEIGHT = 96;
+    private static final int PANEL_HEIGHT = 128;
 
     private static final int FIELD_WIDTH = 171;
     private static final int FIELD_HEIGHT = 14;
 
-    private static final int RECIPIENT_LABEL_Y = 24;
-    private static final int RECIPIENT_FIELD_Y = 36;
-    private static final int CONTENT_LABEL_Y = 56;
-    private static final int CONTENT_FIELD_Y = 68;
+    private static final int MACHINE_INFO_Y = 24;
+    private static final int RECIPIENT_LABEL_Y = 38;
+    private static final int RECIPIENT_FIELD_Y = 50;
+    private static final int CONTENT_LABEL_Y = 70;
+    private static final int CONTENT_FIELD_Y = 82;
 
     private static final int LIST_X = 12;
-    private static final int LIST_Y = 54;
+    private static final int LIST_Y = 66;
     private static final int LIST_WIDTH = FIELD_WIDTH;
     private static final int LIST_ROW_HEIGHT = 11;
     private static final int LIST_MAX_ROWS = 6;
 
+    private static final int SEND_BUTTON_X = 139;
+    private static final int SEND_BUTTON_Y = 104;
+    private static final int SEND_BUTTON_WIDTH = 48;
+    private static final int SEND_BUTTON_HEIGHT = 16;
+    private static final int SEND_BUTTON_ID = 1;
+
+    private static final int STATUS_X = 12;
+    private static final int STATUS_Y = 108;
+    private static final int STATUS_MAX_WIDTH = 122;
+
     private final MEGuiTextField recipientField;
     private final MEGuiTextField contentField;
+
+    private final TileEntity tile;
+    private final String machineInfo;
+
+    private GuiAeButton sendButton;
+
+    private int statusTicks;
+    private boolean statusError;
+    private String statusMessage = "";
 
     private String playerData = "";
     private List<String> players = Collections.emptyList();
@@ -63,6 +90,9 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
 
         this.contentField = new MEGuiTextField(FIELD_WIDTH, FIELD_HEIGHT);
         this.contentField.setMaxStringLength(1000);
+
+        this.tile = tile;
+        this.machineInfo = buildMachineInfo(tile);
     }
 
     @Override
@@ -76,11 +106,24 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
 
         this.recipientField.setFocused(true);
         this.refreshPlayers();
+
+        this.sendButton = new GuiAeButton(
+            SEND_BUTTON_ID,
+            this.guiLeft + SEND_BUTTON_X,
+            this.guiTop + SEND_BUTTON_Y,
+            SEND_BUTTON_WIDTH,
+            SEND_BUTTON_HEIGHT,
+            StatCollector.translateToLocal("gui.gtmachinetips.send"),
+            StatCollector.translateToLocal("gui.gtmachinetips.send.tooltip"));
+        this.buttonList.add(this.sendButton);
     }
 
     @Override
     public void updateScreen() {
         super.updateScreen();
+        if (this.statusTicks > 0) {
+            this.statusTicks--;
+        }
         this.refreshPlayers();
     }
 
@@ -115,6 +158,13 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
 
         this.fontRendererObj
             .drawString(StatCollector.translateToLocal("gui.gtmachinetips.terminal.title"), 10, 8, textColor);
+        if (!this.machineInfo.isEmpty()) {
+            this.fontRendererObj.drawString(
+                this.fontRendererObj.trimStringToWidth(this.machineInfo, FIELD_WIDTH),
+                12,
+                MACHINE_INFO_Y,
+                textColor);
+        }
         this.fontRendererObj.drawString(
             StatCollector.translateToLocal("gui.gtmachinetips.recipient"),
             12,
@@ -139,6 +189,76 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
             textColor);
 
         this.drawPlayerList(mouseX - this.guiLeft, mouseY - this.guiTop);
+
+        if (this.statusTicks > 0 && !this.statusMessage.isEmpty()) {
+            this.fontRendererObj.drawString(
+                this.fontRendererObj.trimStringToWidth(this.statusMessage, STATUS_MAX_WIDTH),
+                STATUS_X,
+                STATUS_Y,
+                this.statusError ? 0xAA0000 : 0x006600);
+        }
+    }
+
+    @Override
+    protected void actionPerformed(GuiButton button) {
+        if (button != this.sendButton) {
+            super.actionPerformed(button);
+            return;
+        }
+
+        String recipient = TipValidation.trim(this.recipientField.getText());
+        String content = TipValidation.trim(this.contentField.getText());
+
+        String error = TipValidation.validateRecipient(recipient);
+        if (error == null) {
+            error = TipValidation.validateContent(content);
+        }
+        if (error != null) {
+            this.showStatus(error, "", true);
+            return;
+        }
+
+        TipNetwork.INSTANCE.sendToServer(new C2SSendTip(recipient, content));
+    }
+
+    public void onSendResult(boolean success, String key, String arg) {
+        this.showStatus(key, arg, !success);
+        if (success) {
+            this.contentField.setText("");
+        }
+    }
+
+    private void showStatus(String key, String arg, boolean error) {
+        this.statusTicks = 100;
+        this.statusError = error;
+        this.statusMessage = StatCollector.translateToLocalFormatted(key, arg == null ? "" : arg);
+    }
+
+    private static String buildMachineInfo(TileEntity tile) {
+        if (!(tile instanceof IGregTechTileEntity gtTile)) {
+            return "";
+        }
+        IMetaTileEntity mte = gtTile.getMetaTileEntity();
+        if (mte == null) {
+            return "";
+        }
+
+        String name = mte.getLocalName();
+        if (name == null || name.isEmpty()) {
+            name = mte.getMetaName();
+        }
+        if (name == null) {
+            name = "";
+        }
+
+        int dimension = tile.getWorldObj() == null ? 0 : tile.getWorldObj().provider.dimensionId;
+        return StatCollector.translateToLocalFormatted(
+            "gui.gtmachinetips.machineInfo",
+            name,
+            tile.xCoord,
+            tile.yCoord,
+            tile.zCoord,
+            dimension);
     }
 
     @Override

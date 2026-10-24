@@ -4,6 +4,8 @@ import net.minecraft.item.Item;
 import net.minecraftforge.common.MinecraftForge;
 
 import com.kkkxia.gtmachinetips.item.MachineTipsTerminal;
+import com.kkkxia.gtmachinetips.network.ServerTaskQueue;
+import com.kkkxia.gtmachinetips.network.TipNetwork;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
@@ -31,6 +33,10 @@ public class CommonProxy {
             .bus()
             .register(new TerminalGuiScheduler());
         NetworkRegistry.INSTANCE.registerGuiHandler(GTMachineTips.instance, new TerminalGuiHandler());
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new ServerTaskQueue());
+        TipNetwork.initCommon();
     }
 
     // postInit "Handle interaction with other mods, complete your setup based on this." (Remove if not needed)

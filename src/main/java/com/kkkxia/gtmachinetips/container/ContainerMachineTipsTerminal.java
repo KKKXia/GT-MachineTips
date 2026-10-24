@@ -17,11 +17,18 @@ public class ContainerMachineTipsTerminal extends AEBaseContainer {
     @GuiSync(1)
     public String playerList = "";
 
+    private final TileEntity machineTile;
+
     public ContainerMachineTipsTerminal(InventoryPlayer inventory, TileEntity tile) {
         super(inventory, tile);
+        this.machineTile = tile;
         if (!inventory.player.worldObj.isRemote) {
             this.playerList = collectOnlinePlayers();
         }
+    }
+
+    public TileEntity getMachineTile() {
+        return machineTile;
     }
 
     private static String collectOnlinePlayers() {
