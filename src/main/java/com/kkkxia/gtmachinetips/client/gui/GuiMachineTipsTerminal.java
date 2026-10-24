@@ -11,7 +11,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityClientPlayerMP;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.entity.player.InventoryPlayer;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.StatCollector;
 
@@ -25,7 +24,6 @@ import com.kkkxia.gtmachinetips.network.packet.C2SDeleteTip;
 import com.kkkxia.gtmachinetips.network.packet.C2SMarkRead;
 import com.kkkxia.gtmachinetips.network.packet.C2SRequestTipDetail;
 import com.kkkxia.gtmachinetips.network.packet.C2SRequestTips;
-import com.kkkxia.gtmachinetips.network.packet.C2SSendTip;
 import com.kkkxia.gtmachinetips.tip.TipSummary;
 import com.kkkxia.gtmachinetips.tip.TipValidation;
 
@@ -38,8 +36,6 @@ import appeng.client.gui.widgets.GuiScrollbar;
 import appeng.client.gui.widgets.GuiSimpleImgButton;
 import appeng.client.gui.widgets.MEGuiTextField;
 import appeng.core.localization.ColorUtils;
-import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
-import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
 public class GuiMachineTipsTerminal extends AEBaseGui {
 
@@ -57,7 +53,6 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private static final int PREVIEW_LINE_HEIGHT = 10;
 
     private static final int MACHINE_INFO_Y = 24;
-    private static final int MACHINE_COORDS_Y = 34;
 
     private static final int LIST_X = 12;
     private static final int LIST_WIDTH = FIELD_WIDTH;
@@ -89,10 +84,6 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
 
     private final MEGuiTextField recipientField;
     private final MEGuiTextField contentField;
-
-    private final TileEntity tile;
-    private final String machineNameText;
-    private final String machineCoordsText;
 
     private GuiAeButton sendButton;
     private GuiSimpleImgButton pageButton;
@@ -130,8 +121,8 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     private String cachedPreviewText;
     private List<String> cachedPreviewLines = Collections.emptyList();
 
-    public GuiMachineTipsTerminal(InventoryPlayer inventory, TileEntity tile) {
-        super(new ContainerMachineTipsTerminal(inventory, tile));
+    public GuiMachineTipsTerminal(InventoryPlayer inventory) {
+        super(new ContainerMachineTipsTerminal(inventory));
         this.xSize = PANEL_WIDTH;
         this.ySize = this.getPanelHeight();
 
@@ -142,10 +133,6 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
 
         this.contentField = new MEGuiTextField(FIELD_WIDTH, FIELD_HEIGHT);
         this.contentField.setMaxStringLength(1000);
-
-        this.tile = tile;
-        this.machineNameText = buildMachineName(tile);
-        this.machineCoordsText = buildMachineCoords(tile);
     }
 
     @Override
@@ -456,22 +443,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
     }
 
     private void drawMachineInfo(int textColor) {
-        if (Config.terminalTall) {
-            this.fontRendererObj.drawString(
-                this.fontRendererObj.trimStringToWidth(this.machineNameText, FIELD_WIDTH),
-                12,
-                MACHINE_INFO_Y,
-                textColor);
-            this.fontRendererObj.drawString(
-                this.fontRendererObj.trimStringToWidth(this.machineCoordsText, FIELD_WIDTH),
-                12,
-                MACHINE_COORDS_Y,
-                textColor);
-            return;
-        }
-
-        String line = this.machineNameText.isEmpty() ? this.machineCoordsText
-            : this.machineNameText + " · " + this.machineCoordsText;
+        String line = StatCollector.translateToLocal("gui.gtmachinetips.machines.none");
         this.fontRendererObj
             .drawString(this.fontRendererObj.trimStringToWidth(line, FIELD_WIDTH), 12, MACHINE_INFO_Y, textColor);
     }
@@ -524,7 +496,7 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
             return;
         }
 
-        TipNetwork.INSTANCE.sendToServer(new C2SSendTip(recipient, content));
+        this.showStatus("gtmachinetips.msg.noMachines", "", true);
     }
 
     private void togglePage() {
@@ -659,40 +631,6 @@ public class GuiMachineTipsTerminal extends AEBaseGui {
         this.statusTicks = 100;
         this.statusError = error;
         this.statusMessage = StatCollector.translateToLocalFormatted(key, arg == null ? "" : arg);
-    }
-
-    private static String buildMachineName(TileEntity tile) {
-        IMetaTileEntity mte = getMetaTileEntity(tile);
-        if (mte == null) {
-            return "";
-        }
-
-        String name = mte.getLocalName();
-        if (name == null || name.isEmpty()) {
-            name = mte.getMetaName();
-        }
-        return name == null ? "" : name;
-    }
-
-    private static String buildMachineCoords(TileEntity tile) {
-        if (getMetaTileEntity(tile) == null) {
-            return "";
-        }
-
-        int dimension = tile.getWorldObj() == null ? 0 : tile.getWorldObj().provider.dimensionId;
-        return StatCollector.translateToLocalFormatted(
-            "gui.gtmachinetips.tip.coords",
-            tile.xCoord,
-            tile.yCoord,
-            tile.zCoord,
-            dimension);
-    }
-
-    private static IMetaTileEntity getMetaTileEntity(TileEntity tile) {
-        if (!(tile instanceof IGregTechTileEntity gtTile)) {
-            return null;
-        }
-        return gtTile.getMetaTileEntity();
     }
 
     @Override

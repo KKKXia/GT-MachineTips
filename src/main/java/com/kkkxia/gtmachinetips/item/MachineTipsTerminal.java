@@ -7,6 +7,8 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 
+import com.kkkxia.gtmachinetips.TerminalGuiScheduler;
+
 import appeng.items.tools.powered.ToolWirelessTerminal;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -22,6 +24,9 @@ public class MachineTipsTerminal extends ToolWirelessTerminal {
 
     @Override
     public ItemStack onItemRightClick(ItemStack itemStack, World world, EntityPlayer player) {
+        if (!world.isRemote) {
+            TerminalGuiScheduler.schedule(player, world, (int) player.posX, (int) player.posY, (int) player.posZ);
+        }
         return itemStack;
     }
 

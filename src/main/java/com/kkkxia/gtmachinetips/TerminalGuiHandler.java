@@ -1,14 +1,12 @@
 package com.kkkxia.gtmachinetips;
 
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 
 import com.kkkxia.gtmachinetips.client.gui.GuiMachineTipsTerminal;
 import com.kkkxia.gtmachinetips.container.ContainerMachineTipsTerminal;
 
 import cpw.mods.fml.common.network.IGuiHandler;
-import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
 public class TerminalGuiHandler implements IGuiHandler {
 
@@ -19,11 +17,7 @@ public class TerminalGuiHandler implements IGuiHandler {
         if (id != GUI_ID) {
             return null;
         }
-        TileEntity tile = world.getTileEntity(x, y, z);
-        if (!(tile instanceof IGregTechTileEntity)) {
-            return null;
-        }
-        return new ContainerMachineTipsTerminal(player.inventory, tile);
+        return new ContainerMachineTipsTerminal(player.inventory);
     }
 
     @Override
@@ -31,10 +25,6 @@ public class TerminalGuiHandler implements IGuiHandler {
         if (id != GUI_ID) {
             return null;
         }
-        TileEntity tile = world.getTileEntity(x, y, z);
-        if (!(tile instanceof IGregTechTileEntity)) {
-            return null;
-        }
-        return new GuiMachineTipsTerminal(player.inventory, tile);
+        return new GuiMachineTipsTerminal(player.inventory);
     }
 }

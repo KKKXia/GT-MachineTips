@@ -4,7 +4,6 @@ import java.util.Arrays;
 
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.tileentity.TileEntity;
 
 import appeng.container.AEBaseContainer;
 import appeng.container.guisync.GuiSync;
@@ -17,18 +16,11 @@ public class ContainerMachineTipsTerminal extends AEBaseContainer {
     @GuiSync(1)
     public String playerList = "";
 
-    private final TileEntity machineTile;
-
-    public ContainerMachineTipsTerminal(InventoryPlayer inventory, TileEntity tile) {
-        super(inventory, tile);
-        this.machineTile = tile;
+    public ContainerMachineTipsTerminal(InventoryPlayer inventory) {
+        super(inventory, new TerminalGuiItem(inventory.player.getHeldItem(), inventory.currentItem));
         if (!inventory.player.worldObj.isRemote) {
             this.playerList = collectOnlinePlayers();
         }
-    }
-
-    public TileEntity getMachineTile() {
-        return machineTile;
     }
 
     private static String collectOnlinePlayers() {

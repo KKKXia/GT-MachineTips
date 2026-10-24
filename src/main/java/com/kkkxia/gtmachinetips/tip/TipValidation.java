@@ -13,6 +13,7 @@ public final class TipValidation {
     public static final String MSG_INBOX_FULL = "gtmachinetips.msg.inboxFull";
     public static final String MSG_INVALID_TIP = "gtmachinetips.msg.invalidTip";
     public static final String MSG_NO_TERMINAL = "gtmachinetips.msg.noTerminal";
+    public static final String MSG_NO_MACHINES = "gtmachinetips.msg.noMachines";
 
     private TipValidation() {}
 

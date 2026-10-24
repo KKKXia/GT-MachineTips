@@ -26,3 +26,5 @@ gui.gtmachinetips.preview=预览
 gui.gtmachinetips.preview.empty=暂无内容
 gui.gtmachinetips.locate=定位
 gtmachinetips.msg.otherDimension=机器在其他维度
+gui.gtmachinetips.machines.none=未选择机器
+gtmachinetips.msg.noMachines=请先添加机器
