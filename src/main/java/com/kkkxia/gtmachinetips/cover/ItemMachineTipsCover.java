@@ -21,14 +21,11 @@ public class ItemMachineTipsCover extends Item {
 
     private static final String TEXTURE_NORMAL = "gtmachinetips:machine_tips_cover";
     private static final String TEXTURE_TIPS = "gtmachinetips:machine_tips_cover_tips";
-    private static final String TEXTURE_FACE = "gtmachinetips:machine_tips_cover_face";
 
     @SideOnly(Side.CLIENT)
     private static IIcon iconNormal;
     @SideOnly(Side.CLIENT)
     private static IIcon iconTips;
-    @SideOnly(Side.CLIENT)
-    private static IIcon iconFace;
 
     public ItemMachineTipsCover() {
         setUnlocalizedName("gtmachinetips.machineTipsCover");
@@ -41,7 +38,6 @@ public class ItemMachineTipsCover extends Item {
     public void registerIcons(IIconRegister register) {
         iconNormal = register.registerIcon(TEXTURE_NORMAL);
         iconTips = register.registerIcon(TEXTURE_TIPS);
-        iconFace = register.registerIcon(TEXTURE_FACE);
         this.itemIcon = iconNormal;
     }
 
@@ -66,10 +62,5 @@ public class ItemMachineTipsCover extends Item {
     @Override
     public IIcon getIconFromDamage(int meta) {
         return iconNormal;
-    }
-
-    @SideOnly(Side.CLIENT)
-    public static IIcon getFaceIcon() {
-        return iconFace;
     }
 }

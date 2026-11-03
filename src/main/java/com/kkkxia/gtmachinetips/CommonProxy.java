@@ -18,9 +18,9 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.common.registry.GameRegistry;
-import gregtech.api.covers.CoverPlacer;
 import gregtech.api.covers.CoverRegistry;
-import gregtech.api.interfaces.ITexture;
+import gregtech.api.enums.Textures;
+import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.render.TextureFactory;
 
 public class CommonProxy {
@@ -38,13 +38,11 @@ public class CommonProxy {
         machineTipsCover = new ItemMachineTipsCover();
         GameRegistry.registerItem(machineTipsCover, "machine_tips_cover");
 
-        ITexture faceTexture = TextureFactory.of(new MachineTipsCoverIconContainer());
+        IIconContainer coverOverlay = new MachineTipsCoverIconContainer();
         CoverRegistry.registerCover(
             new ItemStack(machineTipsCover),
-            faceTexture,
-            context -> new CoverMachineTips(context, faceTexture),
-            CoverPlacer.builder()
-                .build());
+            TextureFactory.of(Textures.BlockIcons.MACHINE_CASINGS[1][0], TextureFactory.of(coverOverlay)),
+            context -> new CoverMachineTips(context, TextureFactory.of(coverOverlay)));
     }
 
     // load "Do your mod setup. Build whatever data structures you care about. Register recipes." (Remove if not needed)
