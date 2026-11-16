@@ -1,5 +1,7 @@
 package com.kkkxia.gtmachinetips.cover;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.item.Item;
@@ -7,6 +9,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.IIcon;
 
+import com.cleanroommc.modularui.api.IMuiScreen;
 import com.kkkxia.gtmachinetips.client.MachineTipsClientCache;
 
 import cpw.mods.fml.relauncher.Side;
@@ -51,11 +54,21 @@ public class ItemMachineTipsCover extends Item {
         if (tag == null || !tag.hasKey(NBT_DIM)) {
             return iconNormal;
         }
+        // The red dot belongs only to the cover tab of the machine GUI, not to inventory or held items.
+        if (!isMachineGuiOpen()) {
+            return iconNormal;
+        }
         if (MachineTipsClientCache
             .hasTips(tag.getInteger(NBT_DIM), tag.getInteger(NBT_X), tag.getInteger(NBT_Y), tag.getInteger(NBT_Z))) {
             return iconTips;
         }
         return iconNormal;
+    }
+
+    @SideOnly(Side.CLIENT)
+    private static boolean isMachineGuiOpen() {
+        GuiScreen screen = Minecraft.getMinecraft().currentScreen;
+        return screen instanceof IMuiScreen;
     }
 
     @SideOnly(Side.CLIENT)
