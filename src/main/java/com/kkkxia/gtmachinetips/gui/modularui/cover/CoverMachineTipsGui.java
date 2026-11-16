@@ -17,10 +17,12 @@ import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.ICoverable;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.modularui2.CoverGuiData;
+import gregtech.api.modularui2.GTWidgetThemes;
 import gregtech.common.gui.modularui.cover.base.CoverBaseGui;
 
 public class CoverMachineTipsGui extends CoverBaseGui<CoverMachineTips> {
 
+    private static final int LIST_WIDTH = 188;
     private static final int MAX_TIPS = 32;
     private static final int PREVIEW_LENGTH = 80;
     private static final int MAX_SENDER_LENGTH = 32;
@@ -53,6 +55,8 @@ public class CoverMachineTipsGui extends CoverBaseGui<CoverMachineTips> {
         column.child(
             IKey.str(trim(machineName[2], MACHINE_NAME_LENGTH))
                 .asWidget()
+                .width(LIST_WIDTH)
+                .widgetTheme(GTWidgetThemes.TEXT_TITLE)
                 .marginBottom(4));
         column.child(new MachineTipsListWidget(tipsValue, dimension, x, y, z, machineName[0], machineName[1]));
     }
