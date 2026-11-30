@@ -48,6 +48,8 @@ dependencies {
     api("com.github.GTNewHorizons:ModularUI2:2.3.92-1.7.10:dev")
     // Applied Energistics is optional; the AE2 network adapter is added back as compileOnly in its own task.
 
+    testImplementation("junit:junit:4.13.2")
+
 //    api(gtnhDev("NotEnoughItems"))
 //    api(gtnhDev("GT5-Unofficial"))
 //    api(gtnhDev("Applied-Energistics-2-Unofficial"))
