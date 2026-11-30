@@ -7,7 +7,13 @@ import com.kkkxia.gtmachinetips.cover.CoverMachineTips;
 import com.kkkxia.gtmachinetips.cover.ItemMachineTipsCover;
 import com.kkkxia.gtmachinetips.cover.MachineTipsCoverIconContainer;
 import com.kkkxia.gtmachinetips.item.EngineeringNotebookItem;
+import com.kkkxia.gtmachinetips.line.network.DeleteLineResultMessage;
+import com.kkkxia.gtmachinetips.line.network.LineNetwork;
+import com.kkkxia.gtmachinetips.line.network.LineServerTickHandler;
+import com.kkkxia.gtmachinetips.line.network.LinesSnapshotMessage;
+import com.kkkxia.gtmachinetips.line.network.SaveLineResultMessage;
 
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
@@ -25,6 +31,10 @@ public class CommonProxy {
 
     public void preInit(FMLPreInitializationEvent event) {
         Config.load(event);
+        LineNetwork.init();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new LineServerTickHandler());
 
         engineeringNotebook = new EngineeringNotebookItem();
         GameRegistry.registerItem(engineeringNotebook, "engineering_notebook");
@@ -45,4 +55,10 @@ public class CommonProxy {
     public void postInit(FMLPostInitializationEvent event) {}
 
     public void serverStarting(FMLServerStartingEvent event) {}
+
+    public void handleLinesSnapshot(LinesSnapshotMessage message) {}
+
+    public void handleSaveLineResult(SaveLineResultMessage message) {}
+
+    public void handleDeleteLineResult(DeleteLineResultMessage message) {}
 }

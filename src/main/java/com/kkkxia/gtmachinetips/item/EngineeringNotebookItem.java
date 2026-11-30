@@ -13,8 +13,10 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.kkkxia.gtmachinetips.notebook.LineClientState;
 import com.kkkxia.gtmachinetips.notebook.ui.NotebookPanel;
 
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.modularui2.GTGuiThemes;
@@ -32,7 +34,10 @@ public class EngineeringNotebookItem extends Item implements IGuiHolder<PlayerIn
 
     @Override
     public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
-        if (!world.isRemote) {
+        if (world.isRemote) {
+            LineClientState.get()
+                .onScreenOpened();
+        } else {
             PlayerInventoryGuiFactory.INSTANCE.openFromMainHand(player);
         }
         return stack;
@@ -40,7 +45,12 @@ public class EngineeringNotebookItem extends Item implements IGuiHolder<PlayerIn
 
     @Override
     public ModularPanel buildUI(PlayerInventoryGuiData data, PanelSyncManager syncManager, UISettings settings) {
-        return new NotebookPanel().build();
+        if (FMLCommonHandler.instance()
+            .getEffectiveSide()
+            .isClient()) {
+            return new NotebookPanel(LineClientState.get()).build();
+        }
+        return new NotebookPanel(LineClientState.empty()).build();
     }
 
     @Override
