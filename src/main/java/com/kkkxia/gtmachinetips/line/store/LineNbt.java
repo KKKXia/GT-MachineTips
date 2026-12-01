@@ -12,12 +12,19 @@ import net.minecraftforge.common.util.Constants;
 import com.kkkxia.gtmachinetips.line.domain.EnergySupply;
 import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
+import com.kkkxia.gtmachinetips.line.domain.MachineLink;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.domain.VoltageTier;
 
 /** NBT codec: malformed machines are skipped individually; malformed line identity is rejected. */
 public final class LineNbt {
+
+    static final int DEFAULT_CANVAS_X = 10;
+    static final int DEFAULT_CANVAS_Y = 4;
+    static final int DEFAULT_CANVAS_COLUMNS = 3;
+    static final int DEFAULT_CANVAS_X_STEP = 128;
+    static final int DEFAULT_CANVAS_Y_STEP = 52;
 
     private LineNbt() {}
 
@@ -57,6 +64,12 @@ public final class LineNbt {
             machines.appendTag(writeMachine(machine));
         }
         tag.setTag("machines", machines);
+
+        NBTTagList links = new NBTTagList();
+        for (MachineLink link : line.links()) {
+            links.appendTag(writeLink(link));
+        }
+        tag.setTag("links", links);
         return tag;
     }
 
@@ -72,7 +85,7 @@ public final class LineNbt {
         NBTTagList machineTags = tag.getTagList("machines", Constants.NBT.TAG_COMPOUND);
         for (int i = 0; i < machineTags.tagCount(); i++) {
             try {
-                MachineEntry machine = readMachine(machineTags.getCompoundTagAt(i));
+                MachineEntry machine = readMachine(machineTags.getCompoundTagAt(i), i);
                 if (machine != null) {
                     machines.add(machine);
                 }
@@ -81,11 +94,13 @@ public final class LineNbt {
             }
         }
 
+        List<MachineLink> links = readLinks(tag, warnings);
         return new ProductionLine(
             id,
             tag.getString("name"),
             tag.getString("description"),
             machines,
+            links,
             tag.getLong("created"),
             tag.getLong("updated"),
             tag.getLong("rev"));
@@ -116,6 +131,8 @@ public final class LineNbt {
         tag.setString("machineKey", machine.machineKey());
         tag.setString("machineName", machine.machineName());
         tag.setString("recipeMap", machine.recipeMapId());
+        tag.setInteger("canvasX", machine.canvasX());
+        tag.setInteger("canvasY", machine.canvasY());
         tag.setLong("created", machine.createdAt());
         tag.setLong("updated", machine.updatedAt());
         tag.setLong("rev", machine.revision());
@@ -124,7 +141,7 @@ public final class LineNbt {
         return tag;
     }
 
-    private static MachineEntry readMachine(NBTTagCompound tag) {
+    private static MachineEntry readMachine(NBTTagCompound tag, int index) {
         UUID id = UUID.fromString(tag.getString("id"));
         MachineHost host = new MachineHost(
             tag.getInteger("dim"),
@@ -133,6 +150,8 @@ public final class LineNbt {
             tag.getInteger("z"));
         RecipeCard recipe = readRecipe(tag.getCompoundTag("recipe"));
         EnergySupply energy = readEnergy(tag.getCompoundTag("energy"));
+        int canvasX = tag.hasKey("canvasX") ? tag.getInteger("canvasX") : defaultCanvasX(index);
+        int canvasY = tag.hasKey("canvasY") ? tag.getInteger("canvasY") : defaultCanvasY(index);
         return new MachineEntry(
             id,
             host,
@@ -141,9 +160,49 @@ public final class LineNbt {
             tag.getString("recipeMap"),
             recipe,
             energy,
+            canvasX,
+            canvasY,
             tag.getLong("created"),
             tag.getLong("updated"),
             tag.getLong("rev"));
+    }
+
+    private static int defaultCanvasX(int index) {
+        return DEFAULT_CANVAS_X + (index % DEFAULT_CANVAS_COLUMNS) * DEFAULT_CANVAS_X_STEP;
+    }
+
+    private static int defaultCanvasY(int index) {
+        return DEFAULT_CANVAS_Y + (index / DEFAULT_CANVAS_COLUMNS) * DEFAULT_CANVAS_Y_STEP;
+    }
+
+    private static NBTTagCompound writeLink(MachineLink link) {
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setString(
+            "from",
+            link.fromMachineId()
+                .toString());
+        tag.setString(
+            "to",
+            link.toMachineId()
+                .toString());
+        return tag;
+    }
+
+    private static List<MachineLink> readLinks(NBTTagCompound tag, Consumer<String> warnings) {
+        List<MachineLink> links = new ArrayList<>();
+        NBTTagList linkTags = tag.getTagList("links", Constants.NBT.TAG_COMPOUND);
+        for (int i = 0; i < linkTags.tagCount(); i++) {
+            try {
+                NBTTagCompound linkTag = linkTags.getCompoundTagAt(i);
+                links.add(
+                    new MachineLink(
+                        UUID.fromString(linkTag.getString("from")),
+                        UUID.fromString(linkTag.getString("to"))));
+            } catch (RuntimeException e) {
+                warn(warnings, "Skipping malformed machine link at index " + i + ": " + e.getMessage());
+            }
+        }
+        return links;
     }
 
     private static NBTTagCompound writeRecipe(RecipeCard recipe) {

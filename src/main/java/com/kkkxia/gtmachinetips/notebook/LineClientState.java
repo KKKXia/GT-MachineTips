@@ -1,8 +1,10 @@
 package com.kkkxia.gtmachinetips.notebook;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,6 +28,7 @@ import com.kkkxia.gtmachinetips.line.domain.VoltageTier;
 import com.kkkxia.gtmachinetips.line.network.BeginCaptureResultMessage;
 import com.kkkxia.gtmachinetips.line.network.CaptureResultMessage;
 import com.kkkxia.gtmachinetips.line.network.DeleteLineResultMessage;
+import com.kkkxia.gtmachinetips.line.network.LineEditLockStateMessage;
 import com.kkkxia.gtmachinetips.line.network.LineMessages;
 import com.kkkxia.gtmachinetips.line.network.LineNetwork;
 import com.kkkxia.gtmachinetips.line.network.LinesSnapshotMessage;
@@ -62,6 +65,12 @@ public final class LineClientState {
     private boolean capturePending;
     private long captureStartedAt;
     private UUID captureLineId;
+
+    private final Map<UUID, EditLockInfo> editLocks = new HashMap<>();
+    private UUID activeEditLockLineId;
+    private boolean activeEditLockSelf;
+    private String editLockMessageKey = "";
+    private long lastEditLockHeartbeat;
 
     private boolean machineEditing;
     private boolean machineNew;
@@ -138,8 +147,91 @@ public final class LineClientState {
         pendingSaveRequestId = -1;
         pendingDeleteRequestId = -1;
         pendingSaveIsMachine = false;
+        editLocks.clear();
+        activeEditLockLineId = null;
+        activeEditLockSelf = false;
+        editLockMessageKey = "";
+        lastEditLockHeartbeat = 0L;
         clearStatus();
     }
+
+    public void beginEditLock(UUID lineId) {
+        if (!clientSide || lineId == null || activeEditLockLineId != null) return;
+        activeEditLockLineId = lineId;
+        activeEditLockSelf = false;
+        editLockMessageKey = "";
+        lastEditLockHeartbeat = System.currentTimeMillis();
+        LineNetwork.acquireEditLock(lineId);
+    }
+
+    public void endEditLock() {
+        if (!clientSide) return;
+        if (activeEditLockLineId != null) {
+            LineNetwork.releaseEditLock(activeEditLockLineId);
+        }
+        activeEditLockLineId = null;
+        activeEditLockSelf = false;
+        editLockMessageKey = "";
+    }
+
+    public void tickEditLock() {
+        if (!clientSide || activeEditLockLineId == null || !activeEditLockSelf) return;
+        long now = System.currentTimeMillis();
+        if (now - lastEditLockHeartbeat < 5_000L) return;
+        lastEditLockHeartbeat = now;
+        LineNetwork.heartbeatEditLock(activeEditLockLineId);
+    }
+
+    public void applyEditLockState(LineEditLockStateMessage message) {
+        if (!clientSide || message == null) return;
+        UUID lineId;
+        try {
+            lineId = UUID.fromString(message.lineId());
+        } catch (RuntimeException e) {
+            editLockMessageKey = message.messageKey();
+            return;
+        }
+        if (message.locked()) {
+            editLocks.put(lineId, new EditLockInfo(message.ownerName(), message.self(), true));
+        } else {
+            editLocks.remove(lineId);
+        }
+        if (lineId.equals(activeEditLockLineId)) {
+            activeEditLockSelf = message.self() && message.locked();
+            editLockMessageKey = message.messageKey();
+            if (activeEditLockSelf) {
+                lastEditLockHeartbeat = System.currentTimeMillis();
+            }
+        }
+    }
+
+    public EditLockInfo editLockInfo(UUID lineId) {
+        return lineId == null ? null : editLocks.get(lineId);
+    }
+
+    public boolean isEditLockHeldBySelf(UUID lineId) {
+        EditLockInfo info = editLockInfo(lineId);
+        return info != null && info.self();
+    }
+
+    public boolean isEditLockedByOther(UUID lineId) {
+        EditLockInfo info = editLockInfo(lineId);
+        return info != null && info.locked() && !info.self();
+    }
+
+    public UUID activeEditLockLineId() {
+        return activeEditLockLineId;
+    }
+
+    public boolean isActiveEditLockSelf() {
+        return activeEditLockSelf;
+    }
+
+    public String editLockMessageKey() {
+        return editLockMessageKey;
+    }
+
+    public record EditLockInfo(String ownerName, boolean self, boolean locked) {}
 
     public void requestSnapshot() {
         if (!clientSide || snapshotPending) return;
@@ -180,6 +272,11 @@ public final class LineClientState {
         }
         if (LineMessages.LOADING.equals(statusKey)) {
             clearStatus();
+        }
+        if (activeEditLockLineId != null && findLine(activeEditLockLineId) == null) {
+            activeEditLockLineId = null;
+            activeEditLockSelf = false;
+            editLockMessageKey = LineMessages.NOT_FOUND;
         }
     }
 
@@ -400,6 +497,7 @@ public final class LineClientState {
             name,
             description,
             editingNew ? List.of() : base.machines(),
+            editingNew ? List.of() : base.links(),
             editingNew ? now : base.createdAt(),
             now,
             editingNew ? 1L : base.revision() + 1L);
@@ -685,25 +783,8 @@ public final class LineClientState {
             setStatus(LineMessages.MACHINE_NOT_FOUND, true);
             return;
         }
-        List<MachineEntry> machines = new ArrayList<>(
-            line.machines()
-                .size());
-        for (MachineEntry machine : line.machines()) {
-            if (machine.id()
-                .equals(machineId)) {
-                continue;
-            }
-            machines.add(machine);
-        }
         long now = System.currentTimeMillis();
-        ProductionLine updated = new ProductionLine(
-            line.id(),
-            line.name(),
-            line.description(),
-            machines,
-            line.createdAt(),
-            now,
-            line.revision() + 1L);
+        ProductionLine updated = line.withoutMachine(machineId, now);
         machineDeleteConfirm = false;
         submitMachineSave(updated, line.revision());
     }
@@ -780,6 +861,8 @@ public final class LineClientState {
                 machineRecipeMapId,
                 card,
                 energy,
+                existing.canvasX(),
+                existing.canvasY(),
                 machineCreatedAt,
                 now,
                 machineRevision + 1L);
@@ -794,6 +877,7 @@ public final class LineClientState {
             line.name(),
             line.description(),
             machines,
+            line.links(),
             line.createdAt(),
             now,
             line.revision() + 1L);

@@ -113,6 +113,7 @@ public class LineStore extends WorldSavedData {
             line.name(),
             line.description(),
             machines,
+            line.links(),
             existing == null ? now : existing.createdAt(),
             now,
             existing == null ? 1L : existing.revision() + 1L);
@@ -172,6 +173,8 @@ public class LineStore extends WorldSavedData {
                         machine.recipeMapId(),
                         machine.recipe(),
                         machine.energy(),
+                        machine.canvasX(),
+                        machine.canvasY(),
                         now,
                         now,
                         1L));
@@ -186,6 +189,8 @@ public class LineStore extends WorldSavedData {
                     machine.recipeMapId(),
                     machine.recipe(),
                     machine.energy(),
+                    machine.canvasX(),
+                    machine.canvasY(),
                     old.createdAt(),
                     changed ? now : old.updatedAt(),
                     changed ? old.revision() + 1L : old.revision()));

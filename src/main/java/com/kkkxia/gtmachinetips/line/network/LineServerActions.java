@@ -1,5 +1,6 @@
 package com.kkkxia.gtmachinetips.line.network;
 
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -20,6 +21,7 @@ import com.kkkxia.gtmachinetips.line.domain.LineValidationException;
 import com.kkkxia.gtmachinetips.line.domain.MachineCandidate;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
+import com.kkkxia.gtmachinetips.line.lock.LineEditLockManager;
 import com.kkkxia.gtmachinetips.line.store.LineNbt;
 import com.kkkxia.gtmachinetips.line.store.LineStore;
 
@@ -69,6 +71,13 @@ public final class LineServerActions {
             sendChat(player, LineMessages.CAPTURE_LINE_MISSING);
             return;
         }
+        if (LineEditLockManager.isHeldByOther(lineId, player.getUniqueID(), System.currentTimeMillis())) {
+            LineNetwork.sendBeginCaptureResult(
+                player,
+                new BeginCaptureResultMessage(false, LineMessages.EDIT_LOCKED, lineId.toString()));
+            sendChat(player, LineMessages.EDIT_LOCKED);
+            return;
+        }
         LineCaptureManager.begin(player.getUniqueID(), lineId);
         LineNetwork.sendBeginCaptureResult(
             player,
@@ -79,6 +88,105 @@ public final class LineServerActions {
 
     public static void cancelCapture(EntityPlayerMP player) {
         if (player != null) LineCaptureManager.cancel(player.getUniqueID());
+    }
+
+    public static void acquireEditLock(EntityPlayerMP player, AcquireLineEditMessage message) {
+        UUID lineId = parseLineId(message.lineId());
+        if (lineId == null) {
+            sendLineEditState(player, message.lineId(), "", false, LineMessages.INVALID);
+            return;
+        }
+        if (!canUse(player)) {
+            sendLineEditState(player, lineId.toString(), "", false, LineMessages.NOT_HOLDING_NOTEBOOK);
+            return;
+        }
+        LineStore store = LineStore.get();
+        if (store == null) {
+            sendLineEditState(player, lineId.toString(), "", false, LineMessages.SERVER_UNAVAILABLE);
+            return;
+        }
+        if (store.getLine(lineId) == null) {
+            sendLineEditState(player, lineId.toString(), "", false, LineMessages.NOT_FOUND);
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        if (!LineEditLockManager.acquire(lineId, player.getUniqueID(), player.getCommandSenderName(), now)) {
+            LineEditLockManager.Session owner = LineEditLockManager.get(lineId, now);
+            sendLineEditState(
+                player,
+                lineId.toString(),
+                owner == null ? "" : owner.playerName(),
+                false,
+                LineMessages.EDIT_LOCKED);
+            return;
+        }
+        LineNetwork.broadcastLineEditLockState(lineId, player.getUniqueID(), player.getCommandSenderName());
+    }
+
+    public static void releaseEditLock(EntityPlayerMP player, ReleaseLineEditMessage message) {
+        UUID lineId = parseLineId(message.lineId());
+        if (lineId == null) {
+            sendLineEditState(player, message.lineId(), "", false, LineMessages.INVALID);
+            return;
+        }
+        if (player == null) return;
+
+        if (LineEditLockManager.release(lineId, player.getUniqueID())) {
+            LineNetwork.broadcastLineEditLockState(lineId, null, "");
+            return;
+        }
+        LineEditLockManager.Session owner = LineEditLockManager.get(lineId, System.currentTimeMillis());
+        sendLineEditState(
+            player,
+            lineId.toString(),
+            owner == null ? "" : owner.playerName(),
+            false,
+            owner == null ? "" : LineMessages.EDIT_LOCKED);
+    }
+
+    public static void heartbeatEditLock(EntityPlayerMP player, LineEditHeartbeatMessage message) {
+        UUID lineId = parseLineId(message.lineId());
+        if (lineId == null) {
+            sendLineEditState(player, message.lineId(), "", false, LineMessages.INVALID);
+            return;
+        }
+        if (player == null) return;
+
+        if (!canUse(player)) {
+            if (LineEditLockManager.release(lineId, player.getUniqueID())) {
+                LineNetwork.broadcastLineEditLockState(lineId, null, "");
+            }
+            sendLineEditState(player, lineId.toString(), "", false, LineMessages.NOT_HOLDING_NOTEBOOK);
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        if (!LineEditLockManager.heartbeat(lineId, player.getUniqueID(), now)) {
+            LineEditLockManager.Session owner = LineEditLockManager.get(lineId, now);
+            sendLineEditState(
+                player,
+                lineId.toString(),
+                owner == null ? "" : owner.playerName(),
+                false,
+                owner == null ? "" : LineMessages.EDIT_LOCKED);
+            return;
+        }
+        sendLineEditState(player, lineId.toString(), player.getCommandSenderName(), true, "");
+    }
+
+    private static void sendLineEditState(EntityPlayerMP player, String lineId, String ownerName, boolean self,
+        String messageKey) {
+        LineNetwork.sendLineEditLockState(player, new LineEditLockStateMessage(lineId, ownerName, self, messageKey));
+    }
+
+    private static UUID parseLineId(String value) {
+        if (value == null || value.isEmpty()) return null;
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**
@@ -222,6 +330,20 @@ public final class LineServerActions {
         LineNetwork.sendLinesSnapshot(
             player,
             new LinesSnapshotMessage(LineNbt.writeLines(store.getLines()), store.getStoreRevision()));
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, LineEditLockManager.Session> entry : LineEditLockManager.snapshot(now)
+            .entrySet()) {
+            LineEditLockManager.Session session = entry.getValue();
+            boolean self = session.playerId()
+                .equals(player.getUniqueID());
+            sendLineEditState(
+                player,
+                entry.getKey()
+                    .toString(),
+                session.playerName(),
+                self,
+                "");
+        }
     }
 
     public static void saveLine(EntityPlayerMP player, SaveLineMessage message) {
@@ -241,6 +363,17 @@ public final class LineServerActions {
         } catch (RuntimeException e) {
             LOG.warn("Rejecting malformed line from {}", player.getCommandSenderName(), e);
             sendSaveResult(player, message.requestId(), false, LineMessages.INVALID, null, store.getStoreRevision());
+            return;
+        }
+
+        if (LineEditLockManager.isHeldByOther(line.id(), player.getUniqueID(), System.currentTimeMillis())) {
+            sendSaveResult(
+                player,
+                message.requestId(),
+                false,
+                LineMessages.EDIT_LOCKED,
+                store.getLine(line.id()),
+                store.getStoreRevision());
             return;
         }
 
@@ -293,8 +426,21 @@ public final class LineServerActions {
             return;
         }
 
+        if (LineEditLockManager.isHeldByOther(lineId, player.getUniqueID(), System.currentTimeMillis())) {
+            sendDeleteResult(
+                player,
+                message.requestId(),
+                false,
+                LineMessages.EDIT_LOCKED,
+                lineId.toString(),
+                store.getStoreRevision());
+            return;
+        }
+
         try {
             store.deleteLine(lineId, message.targetRevision());
+            LineEditLockManager.forceRelease(lineId);
+            LineNetwork.broadcastLineEditLockState(lineId, null, "");
             sendDeleteResult(
                 player,
                 message.requestId(),

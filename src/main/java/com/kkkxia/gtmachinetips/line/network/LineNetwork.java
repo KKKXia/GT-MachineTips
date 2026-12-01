@@ -5,6 +5,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.server.MinecraftServer;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -45,6 +46,10 @@ public final class LineNetwork {
         channel.registerMessage(BeginCaptureResultHandler.class, BeginCaptureResultMessage.class, 7, Side.CLIENT);
         channel.registerMessage(CancelCaptureHandler.class, CancelCaptureMessage.class, 8, Side.SERVER);
         channel.registerMessage(CaptureResultHandler.class, CaptureResultMessage.class, 9, Side.CLIENT);
+        channel.registerMessage(AcquireLineEditHandler.class, AcquireLineEditMessage.class, 10, Side.SERVER);
+        channel.registerMessage(ReleaseLineEditHandler.class, ReleaseLineEditMessage.class, 11, Side.SERVER);
+        channel.registerMessage(LineEditHeartbeatHandler.class, LineEditHeartbeatMessage.class, 12, Side.SERVER);
+        channel.registerMessage(LineEditLockStateHandler.class, LineEditLockStateMessage.class, 13, Side.CLIENT);
     }
 
     public static void requestLines() {
@@ -69,6 +74,18 @@ public final class LineNetwork {
         if (channel != null) channel.sendToServer(new CancelCaptureMessage());
     }
 
+    public static void acquireEditLock(UUID lineId) {
+        if (channel != null && lineId != null) channel.sendToServer(new AcquireLineEditMessage(lineId.toString()));
+    }
+
+    public static void releaseEditLock(UUID lineId) {
+        if (channel != null && lineId != null) channel.sendToServer(new ReleaseLineEditMessage(lineId.toString()));
+    }
+
+    public static void heartbeatEditLock(UUID lineId) {
+        if (channel != null && lineId != null) channel.sendToServer(new LineEditHeartbeatMessage(lineId.toString()));
+    }
+
     public static void sendLinesSnapshot(EntityPlayerMP player, LinesSnapshotMessage message) {
         if (channel != null && player != null) channel.sendTo(message, player);
     }
@@ -87,6 +104,19 @@ public final class LineNetwork {
 
     public static void sendCaptureResult(EntityPlayerMP player, CaptureResultMessage message) {
         if (channel != null && player != null) channel.sendTo(message, player);
+    }
+
+    public static void sendLineEditLockState(EntityPlayerMP player, LineEditLockStateMessage message) {
+        if (channel != null && player != null && message != null) channel.sendTo(message, player);
+    }
+
+    public static void broadcastLineEditLockState(UUID lineId, UUID ownerId, String ownerName) {
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null || lineId == null) return;
+        for (EntityPlayerMP player : server.getConfigurationManager().playerEntityList) {
+            boolean self = ownerId != null && ownerId.equals(player.getUniqueID());
+            sendLineEditLockState(player, new LineEditLockStateMessage(lineId.toString(), ownerName, self, ""));
+        }
     }
 
     public static void enqueueServer(Runnable task) {
@@ -216,6 +246,45 @@ public final class LineNetwork {
         @Override
         public IMessage onMessage(CaptureResultMessage message, MessageContext ctx) {
             enqueueClient(() -> GTMachineTips.proxy.handleCaptureResult(message));
+            return null;
+        }
+    }
+
+    public static final class AcquireLineEditHandler implements IMessageHandler<AcquireLineEditMessage, IMessage> {
+
+        @Override
+        public IMessage onMessage(AcquireLineEditMessage message, MessageContext ctx) {
+            EntityPlayerMP player = ctx.getServerHandler().playerEntity;
+            enqueueServer(() -> LineServerActions.acquireEditLock(player, message));
+            return null;
+        }
+    }
+
+    public static final class ReleaseLineEditHandler implements IMessageHandler<ReleaseLineEditMessage, IMessage> {
+
+        @Override
+        public IMessage onMessage(ReleaseLineEditMessage message, MessageContext ctx) {
+            EntityPlayerMP player = ctx.getServerHandler().playerEntity;
+            enqueueServer(() -> LineServerActions.releaseEditLock(player, message));
+            return null;
+        }
+    }
+
+    public static final class LineEditHeartbeatHandler implements IMessageHandler<LineEditHeartbeatMessage, IMessage> {
+
+        @Override
+        public IMessage onMessage(LineEditHeartbeatMessage message, MessageContext ctx) {
+            EntityPlayerMP player = ctx.getServerHandler().playerEntity;
+            enqueueServer(() -> LineServerActions.heartbeatEditLock(player, message));
+            return null;
+        }
+    }
+
+    public static final class LineEditLockStateHandler implements IMessageHandler<LineEditLockStateMessage, IMessage> {
+
+        @Override
+        public IMessage onMessage(LineEditLockStateMessage message, MessageContext ctx) {
+            enqueueClient(() -> GTMachineTips.proxy.handleLineEditLockState(message));
             return null;
         }
     }

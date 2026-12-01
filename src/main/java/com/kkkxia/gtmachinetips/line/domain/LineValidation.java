@@ -1,8 +1,11 @@
 package com.kkkxia.gtmachinetips.line.domain;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -13,6 +16,9 @@ public final class LineValidation {
 
     public static final int MAX_LINES = 64;
     public static final int MAX_MACHINES_PER_LINE = 128;
+    public static final int MAX_LINKS_PER_LINE = 1024;
+    public static final int MIN_CANVAS_COORD = -1_000_000;
+    public static final int MAX_CANVAS_COORD = 1_000_000;
     public static final int MAX_LINE_NAME = 64;
     public static final int MAX_DESCRIPTION = 1000;
     public static final int MAX_MACHINE_NAME = 80;
@@ -96,6 +102,11 @@ public final class LineValidation {
                 .length() > MAX_RECIPE_MAP_ID) {
                 errors.add("line.machine.recipe_map.too_long");
             }
+            if (machine.canvasX() < MIN_CANVAS_COORD || machine.canvasX() > MAX_CANVAS_COORD
+                || machine.canvasY() < MIN_CANVAS_COORD
+                || machine.canvasY() > MAX_CANVAS_COORD) {
+                errors.add("line.machine.canvas.invalid");
+            }
             if (machine.createdAt() < 0L || machine.updatedAt() < 0L) {
                 errors.add("line.machine.time.invalid");
             }
@@ -104,7 +115,82 @@ public final class LineValidation {
             }
             validateRecipe(machine.recipe(), errors);
         }
+        validateLinks(line, machineIds, errors);
         return errors;
+    }
+
+    private static void validateLinks(ProductionLine line, Set<UUID> machineIds, List<String> errors) {
+        List<MachineLink> links = line.links();
+        if (links.size() > MAX_LINKS_PER_LINE) {
+            errors.add("line.links.too_many");
+        }
+
+        Set<MachineLink> seen = new HashSet<>();
+        List<MachineLink> valid = new ArrayList<>();
+        for (MachineLink link : links) {
+            if (link == null) {
+                errors.add("line.link.null");
+                continue;
+            }
+            UUID from = link.fromMachineId();
+            UUID to = link.toMachineId();
+            if (from == null || to == null) {
+                errors.add("line.link.endpoint.null");
+                continue;
+            }
+            if (from.equals(to)) {
+                errors.add("line.link.self");
+                continue;
+            }
+            if (!machineIds.contains(from) || !machineIds.contains(to)) {
+                errors.add("line.link.machine_missing");
+                continue;
+            }
+            if (!seen.add(link)) {
+                errors.add("line.link.duplicate");
+                continue;
+            }
+            valid.add(link);
+        }
+
+        if (hasCycle(machineIds, valid)) {
+            errors.add("line.link.cycle");
+        }
+    }
+
+    private static boolean hasCycle(Set<UUID> machineIds, List<MachineLink> links) {
+        if (machineIds.isEmpty() || links.isEmpty()) return false;
+
+        Map<UUID, List<UUID>> outgoing = new HashMap<>();
+        Map<UUID, Integer> indegree = new HashMap<>();
+        for (UUID machineId : machineIds) {
+            indegree.put(machineId, 0);
+        }
+        for (MachineLink link : links) {
+            outgoing.computeIfAbsent(link.fromMachineId(), key -> new ArrayList<>())
+                .add(link.toMachineId());
+            indegree.merge(link.toMachineId(), 1, Integer::sum);
+        }
+
+        ArrayDeque<UUID> queue = new ArrayDeque<>();
+        for (Map.Entry<UUID, Integer> entry : indegree.entrySet()) {
+            if (entry.getValue() == 0) {
+                queue.add(entry.getKey());
+            }
+        }
+
+        int visited = 0;
+        while (!queue.isEmpty()) {
+            UUID current = queue.removeFirst();
+            visited++;
+            for (UUID next : outgoing.getOrDefault(current, List.of())) {
+                int remaining = indegree.merge(next, -1, Integer::sum);
+                if (remaining == 0) {
+                    queue.addLast(next);
+                }
+            }
+        }
+        return visited < machineIds.size();
     }
 
     private static void validateRecipe(RecipeCard recipe, List<String> errors) {

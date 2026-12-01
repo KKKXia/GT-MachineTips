@@ -11,6 +11,11 @@ public final class LineMessages {
     public static final String NAME_EMPTY = "gtmachinetips.msg.line.name_empty";
     public static final String NAME_TOO_LONG = "gtmachinetips.msg.line.name_too_long";
     public static final String DESCRIPTION_TOO_LONG = "gtmachinetips.msg.line.description_too_long";
+    public static final String MACHINE_CANVAS_INVALID = "gtmachinetips.msg.line.canvas_invalid";
+    public static final String LINKS_TOO_MANY = "gtmachinetips.msg.line.links_too_many";
+    public static final String LINK_INVALID = "gtmachinetips.msg.line.link_invalid";
+    public static final String LINK_CYCLE = "gtmachinetips.msg.line.link_cycle";
+    public static final String EDIT_LOCKED = "gtmachinetips.msg.line.edit_locked";
     public static final String STALE = "gtmachinetips.msg.line.stale";
     public static final String NOT_FOUND = "gtmachinetips.msg.line.not_found";
     public static final String LIMIT = "gtmachinetips.msg.line.limit";
@@ -48,6 +53,11 @@ public final class LineMessages {
             case "line.name.empty" -> NAME_EMPTY;
             case "line.name.too_long" -> NAME_TOO_LONG;
             case "line.description.too_long" -> DESCRIPTION_TOO_LONG;
+            case "line.machine.canvas.invalid" -> MACHINE_CANVAS_INVALID;
+            case "line.links.too_many" -> LINKS_TOO_MANY;
+            case "line.link.cycle" -> LINK_CYCLE;
+            case "line.link.null", "line.link.endpoint.null", "line.link.self", "line.link.machine_missing", "line.link.duplicate" -> LINK_INVALID;
+            case "line.edit_locked" -> EDIT_LOCKED;
             case "line.revision.stale" -> STALE;
             case "line.not_found" -> NOT_FOUND;
             case "line.limit.lines" -> LIMIT;

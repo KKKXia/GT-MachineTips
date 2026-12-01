@@ -6,7 +6,9 @@ import com.kkkxia.gtmachinetips.client.nei.NeiNotebookIntegration;
 import com.kkkxia.gtmachinetips.line.network.BeginCaptureResultMessage;
 import com.kkkxia.gtmachinetips.line.network.CaptureResultMessage;
 import com.kkkxia.gtmachinetips.line.network.DeleteLineResultMessage;
+import com.kkkxia.gtmachinetips.line.network.LineClientDisconnectHandler;
 import com.kkkxia.gtmachinetips.line.network.LineClientTickHandler;
+import com.kkkxia.gtmachinetips.line.network.LineEditLockStateMessage;
 import com.kkkxia.gtmachinetips.line.network.LinesSnapshotMessage;
 import com.kkkxia.gtmachinetips.line.network.SaveLineResultMessage;
 import com.kkkxia.gtmachinetips.notebook.LineClientState;
@@ -22,6 +24,9 @@ public class ClientProxy extends CommonProxy {
         FMLCommonHandler.instance()
             .bus()
             .register(new LineClientTickHandler());
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new LineClientDisconnectHandler());
         MinecraftForge.EVENT_BUS.register(new NeiNotebookIntegration());
     }
 
@@ -53,6 +58,12 @@ public class ClientProxy extends CommonProxy {
     public void handleCaptureResult(CaptureResultMessage message) {
         LineClientState.get()
             .applyCaptureResult(message);
+    }
+
+    @Override
+    public void handleLineEditLockState(LineEditLockStateMessage message) {
+        LineClientState.get()
+            .applyEditLockState(message);
     }
 
     @Override

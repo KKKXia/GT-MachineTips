@@ -27,6 +27,7 @@ public class LineValidationTest {
             "  ",
             "",
             List.of(),
+            List.of(),
             TestLines.NOW,
             TestLines.NOW,
             1L);
@@ -53,6 +54,8 @@ public class LineValidationTest {
             "",
             first.recipe(),
             first.energy(),
+            0,
+            0,
             TestLines.NOW,
             TestLines.NOW,
             1L);
@@ -73,6 +76,8 @@ public class LineValidationTest {
             "",
             bad,
             new EnergySupply(32L, 1.0D),
+            0,
+            0,
             TestLines.NOW,
             TestLines.NOW,
             1L);
@@ -93,6 +98,7 @@ public class LineValidationTest {
             "Large",
             "",
             machines,
+            List.of(),
             TestLines.NOW,
             TestLines.NOW,
             1L);
@@ -102,5 +108,95 @@ public class LineValidationTest {
         assertFalse(
             LineValidation.validate(line)
                 .isEmpty());
+    }
+
+    @Test
+    public void rejectsCanvasPositionOutsideBounds() {
+        MachineEntry tooFar = TestLines
+            .machine(new MachineHost(0, 1, 64, 2), "Centrifuge", LineValidation.MAX_CANVAS_COORD + 1, 0);
+        assertTrue(
+            LineValidation.validate(TestLines.line("Platinum", tooFar))
+                .contains("line.machine.canvas.invalid"));
+    }
+
+    @Test
+    public void acceptsValidLinkGraph() {
+        MachineEntry first = TestLines.machine(new MachineHost(0, 1, 64, 2), "Grinder");
+        MachineEntry second = TestLines.machine(new MachineHost(0, 2, 64, 2), "Centrifuge");
+        MachineEntry third = TestLines.machine(new MachineHost(0, 3, 64, 2), "Washer");
+        ProductionLine line = TestLines.lineWithLinks(
+            "Platinum",
+            List.of(TestLines.link(first, second), TestLines.link(first, third), TestLines.link(second, third)),
+            first,
+            second,
+            third);
+        assertTrue(
+            LineValidation.validate(line)
+                .isEmpty());
+    }
+
+    @Test
+    public void rejectsSelfLinks() {
+        MachineEntry first = TestLines.machine(new MachineHost(0, 1, 64, 2), "Grinder");
+        ProductionLine line = TestLines.lineWithLinks("Platinum", List.of(TestLines.link(first, first)), first);
+        assertTrue(
+            LineValidation.validate(line)
+                .contains("line.link.self"));
+    }
+
+    @Test
+    public void rejectsDuplicateLinks() {
+        MachineEntry first = TestLines.machine(new MachineHost(0, 1, 64, 2), "Grinder");
+        MachineEntry second = TestLines.machine(new MachineHost(0, 2, 64, 2), "Centrifuge");
+        ProductionLine line = TestLines.lineWithLinks(
+            "Platinum",
+            List.of(TestLines.link(first, second), TestLines.link(first, second)),
+            first,
+            second);
+        assertTrue(
+            LineValidation.validate(line)
+                .contains("line.link.duplicate"));
+    }
+
+    @Test
+    public void rejectsLinksToMissingMachines() {
+        MachineEntry first = TestLines.machine(new MachineHost(0, 1, 64, 2), "Grinder");
+        MachineLink missing = new MachineLink(first.id(), UUID.randomUUID());
+        ProductionLine line = TestLines.lineWithLinks("Platinum", List.of(missing), first);
+        assertTrue(
+            LineValidation.validate(line)
+                .contains("line.link.machine_missing"));
+    }
+
+    @Test
+    public void rejectsCyclicLinks() {
+        MachineEntry first = TestLines.machine(new MachineHost(0, 1, 64, 2), "Grinder");
+        MachineEntry second = TestLines.machine(new MachineHost(0, 2, 64, 2), "Centrifuge");
+        ProductionLine line = TestLines.lineWithLinks(
+            "Platinum",
+            List.of(TestLines.link(first, second), TestLines.link(second, first)),
+            first,
+            second);
+        assertTrue(
+            LineValidation.validate(line)
+                .contains("line.link.cycle"));
+    }
+
+    @Test
+    public void rejectsTooManyLinks() {
+        List<MachineEntry> machines = new ArrayList<>();
+        for (int i = 0; i < 46; i++) {
+            machines.add(TestLines.machine(new MachineHost(0, i, 64, 0), "Machine " + i));
+        }
+        List<MachineLink> links = new ArrayList<>();
+        for (int from = 0; from < machines.size(); from++) {
+            for (int to = from + 1; to < machines.size(); to++) {
+                links.add(TestLines.link(machines.get(from), machines.get(to)));
+            }
+        }
+        ProductionLine line = TestLines.lineWithLinks("Large", links, machines.toArray(new MachineEntry[0]));
+        assertTrue(
+            LineValidation.validate(line)
+                .contains("line.links.too_many"));
     }
 }

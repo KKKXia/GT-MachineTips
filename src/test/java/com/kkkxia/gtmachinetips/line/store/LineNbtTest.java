@@ -15,6 +15,7 @@ import org.junit.Test;
 import com.kkkxia.gtmachinetips.line.TestLines;
 import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
+import com.kkkxia.gtmachinetips.line.domain.MachineLink;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 
 public class LineNbtTest {
@@ -48,6 +49,101 @@ public class LineNbtTest {
                 .get(0)
                 .recipeMapId());
         assertTrue(warnings.isEmpty());
+    }
+
+    @Test
+    public void roundTripsCanvasPositionsAndLinks() {
+        MachineEntry first = TestLines.machine(new MachineHost(0, 12, 64, 30), "离心机", 10, 56);
+        MachineEntry second = TestLines.machine(new MachineHost(0, 14, 64, 32), "电解槽", 138, 4);
+        MachineLink link = TestLines.link(first, second);
+        ProductionLine line = TestLines.lineWithLinks("铂处理线", List.of(link), first, second);
+
+        ProductionLine decoded = LineNbt.readLine(LineNbt.writeLine(line), message -> {});
+
+        assertEquals(
+            10,
+            decoded.machines()
+                .get(0)
+                .canvasX());
+        assertEquals(
+            56,
+            decoded.machines()
+                .get(0)
+                .canvasY());
+        assertEquals(
+            138,
+            decoded.machines()
+                .get(1)
+                .canvasX());
+        assertEquals(1, decoded.linkCount());
+        assertEquals(
+            link,
+            decoded.links()
+                .get(0));
+    }
+
+    @Test
+    public void usesDefaultCanvasLayoutForLegacyMachines() {
+        MachineEntry first = TestLines.machine(new MachineHost(0, 12, 64, 30), "离心机", 10, 56);
+        MachineEntry second = TestLines.machine(new MachineHost(0, 14, 64, 32), "电解槽", 138, 4);
+        NBTTagCompound tag = LineNbt.writeLine(TestLines.line("铂处理线", first, second));
+        NBTTagList machines = tag.getTagList("machines", Constants.NBT.TAG_COMPOUND);
+        for (int i = 0; i < machines.tagCount(); i++) {
+            machines.getCompoundTagAt(i)
+                .removeTag("canvasX");
+            machines.getCompoundTagAt(i)
+                .removeTag("canvasY");
+        }
+        tag.removeTag("links");
+
+        List<String> warnings = new ArrayList<>();
+        ProductionLine decoded = LineNbt.readLine(tag, warnings::add);
+
+        assertEquals(
+            LineNbt.DEFAULT_CANVAS_X,
+            decoded.machines()
+                .get(0)
+                .canvasX());
+        assertEquals(
+            LineNbt.DEFAULT_CANVAS_Y,
+            decoded.machines()
+                .get(0)
+                .canvasY());
+        assertEquals(
+            LineNbt.DEFAULT_CANVAS_X + LineNbt.DEFAULT_CANVAS_X_STEP,
+            decoded.machines()
+                .get(1)
+                .canvasX());
+        assertEquals(
+            LineNbt.DEFAULT_CANVAS_Y,
+            decoded.machines()
+                .get(1)
+                .canvasY());
+        assertEquals(0, decoded.linkCount());
+        assertTrue(warnings.isEmpty());
+    }
+
+    @Test
+    public void skipsMalformedLinksAndKeepsValidOnes() {
+        MachineEntry first = TestLines.machine(new MachineHost(0, 12, 64, 30), "离心机", 10, 56);
+        MachineEntry second = TestLines.machine(new MachineHost(0, 14, 64, 32), "电解槽", 138, 4);
+        NBTTagCompound tag = LineNbt
+            .writeLine(TestLines.lineWithLinks("铂处理线", List.of(TestLines.link(first, second)), first, second));
+        NBTTagList links = tag.getTagList("links", Constants.NBT.TAG_COMPOUND);
+        NBTTagCompound broken = new NBTTagCompound();
+        broken.setString("from", "not-a-uuid");
+        broken.setString(
+            "to",
+            second.id()
+                .toString());
+        links.appendTag(broken);
+        tag.setTag("links", links);
+
+        List<String> warnings = new ArrayList<>();
+        ProductionLine decoded = LineNbt.readLine(tag, warnings::add);
+
+        assertEquals(1, decoded.linkCount());
+        assertEquals(1, warnings.size());
     }
 
     @Test

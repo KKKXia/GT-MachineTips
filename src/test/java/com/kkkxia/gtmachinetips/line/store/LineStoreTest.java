@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import net.minecraft.nbt.NBTTagCompound;
@@ -19,6 +20,7 @@ import com.kkkxia.gtmachinetips.line.domain.LineValidation;
 import com.kkkxia.gtmachinetips.line.domain.LineValidationException;
 import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
+import com.kkkxia.gtmachinetips.line.domain.MachineLink;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 
@@ -116,6 +118,85 @@ public class LineStoreTest {
             960L,
             storedMachine.recipe()
                 .rawEut());
+    }
+
+    @Test
+    public void persistsCanvasPositionsAndLinks() {
+        LineStore store = new LineStore("test", () -> 2_000L);
+        MachineEntry first = TestLines.machine(new MachineHost(0, 1, 64, 2), "Grinder", 10, 56);
+        MachineEntry second = TestLines.machine(new MachineHost(0, 2, 64, 3), "Centrifuge", 138, 4);
+        MachineLink link = TestLines.link(first, second);
+        ProductionLine saved = store.saveLine(TestLines.lineWithLinks("A", List.of(link), first, second), 0L);
+
+        assertEquals(
+            10,
+            saved.findMachine(first.id())
+                .orElseThrow(AssertionError::new)
+                .canvasX());
+        assertEquals(1, saved.linkCount());
+        assertEquals(
+            link,
+            saved.links()
+                .get(0));
+
+        NBTTagCompound tag = new NBTTagCompound();
+        store.writeToNBT(tag);
+        LineStore loaded = new LineStore("test", () -> 9_000L);
+        loaded.readFromNBT(tag);
+        ProductionLine decoded = loaded.getLine(saved.id());
+        assertNotNull(decoded);
+        assertEquals(
+            56,
+            decoded.findMachine(first.id())
+                .orElseThrow(AssertionError::new)
+                .canvasY());
+        assertEquals(1, decoded.linkCount());
+        assertEquals(
+            link,
+            decoded.links()
+                .get(0));
+    }
+
+    @Test
+    public void layoutChangeBumpsMachineRevision() {
+        AtomicLong clock = new AtomicLong(2_000L);
+        LineStore store = new LineStore("test", clock::get);
+        MachineEntry machine = TestLines.machine(new MachineHost(0, 1, 64, 2), "Centrifuge", 10, 56);
+        ProductionLine saved = store.saveLine(TestLines.line("A", machine), 0L);
+
+        clock.set(4_000L);
+        MachineEntry moved = machine.withCanvasPosition(138, 4, 4_000L);
+        ProductionLine updated = store.saveLine(saved.withMachines(List.of(moved), 4_000L), saved.revision());
+
+        MachineEntry stored = updated.findMachine(machine.id())
+            .orElseThrow(AssertionError::new);
+        assertEquals(138, stored.canvasX());
+        assertEquals(4, stored.canvasY());
+        assertEquals(2L, stored.revision());
+        assertEquals(4_000L, stored.updatedAt());
+    }
+
+    @Test
+    public void rejectsCyclicLinksOnSave() {
+        LineStore store = new LineStore("test", () -> 2_000L);
+        MachineEntry first = TestLines.machine(new MachineHost(0, 1, 64, 2), "Grinder");
+        MachineEntry second = TestLines.machine(new MachineHost(0, 2, 64, 3), "Centrifuge");
+        ProductionLine line = TestLines
+            .lineWithLinks("A", List.of(TestLines.link(first, second), TestLines.link(second, first)), first, second);
+
+        LineValidationException error = assertThrows(LineValidationException.class, () -> store.saveLine(line, 0L));
+        assertEquals("line.link.cycle", error.code());
+    }
+
+    @Test
+    public void rejectsDanglingLinksOnSave() {
+        LineStore store = new LineStore("test", () -> 2_000L);
+        MachineEntry machine = TestLines.machine(new MachineHost(0, 1, 64, 2), "Grinder");
+        ProductionLine line = TestLines
+            .lineWithLinks("A", List.of(new MachineLink(machine.id(), UUID.randomUUID())), machine);
+
+        LineValidationException error = assertThrows(LineValidationException.class, () -> store.saveLine(line, 0L));
+        assertEquals("line.link.machine_missing", error.code());
     }
 
     @Test

@@ -144,10 +144,56 @@ public class LineMessageTest {
     }
 
     @Test
+    public void lineEditMessagesRoundTrip() {
+        String lineId = UUID.randomUUID()
+            .toString();
+        AcquireLineEditMessage acquire = new AcquireLineEditMessage(lineId);
+        ByteBuf acquireBuffer = Unpooled.buffer();
+        acquire.toBytes(acquireBuffer);
+        AcquireLineEditMessage acquireDecoded = new AcquireLineEditMessage();
+        acquireDecoded.fromBytes(acquireBuffer);
+        assertEquals(lineId, acquireDecoded.lineId());
+        acquireBuffer.release();
+
+        ReleaseLineEditMessage release = new ReleaseLineEditMessage(lineId);
+        ByteBuf releaseBuffer = Unpooled.buffer();
+        release.toBytes(releaseBuffer);
+        ReleaseLineEditMessage releaseDecoded = new ReleaseLineEditMessage();
+        releaseDecoded.fromBytes(releaseBuffer);
+        assertEquals(lineId, releaseDecoded.lineId());
+        releaseBuffer.release();
+
+        LineEditHeartbeatMessage heartbeat = new LineEditHeartbeatMessage(lineId);
+        ByteBuf heartbeatBuffer = Unpooled.buffer();
+        heartbeat.toBytes(heartbeatBuffer);
+        LineEditHeartbeatMessage heartbeatDecoded = new LineEditHeartbeatMessage();
+        heartbeatDecoded.fromBytes(heartbeatBuffer);
+        assertEquals(lineId, heartbeatDecoded.lineId());
+        heartbeatBuffer.release();
+
+        LineEditLockStateMessage state = new LineEditLockStateMessage(lineId, "Steve", false, LineMessages.EDIT_LOCKED);
+        ByteBuf stateBuffer = Unpooled.buffer();
+        state.toBytes(stateBuffer);
+        LineEditLockStateMessage stateDecoded = new LineEditLockStateMessage();
+        stateDecoded.fromBytes(stateBuffer);
+        assertEquals(lineId, stateDecoded.lineId());
+        assertTrue(stateDecoded.locked());
+        assertEquals("Steve", stateDecoded.ownerName());
+        assertFalse(stateDecoded.self());
+        assertEquals(LineMessages.EDIT_LOCKED, stateDecoded.messageKey());
+        stateBuffer.release();
+    }
+
+    @Test
     public void mapsValidationCodesToKeys() {
         assertEquals(LineMessages.NAME_EMPTY, LineMessages.keyForCode("line.name.empty"));
         assertEquals(LineMessages.STALE, LineMessages.keyForCode("line.revision.stale"));
         assertEquals(LineMessages.LIMIT, LineMessages.keyForCode("line.limit.lines"));
+        assertEquals(LineMessages.MACHINE_CANVAS_INVALID, LineMessages.keyForCode("line.machine.canvas.invalid"));
+        assertEquals(LineMessages.LINKS_TOO_MANY, LineMessages.keyForCode("line.links.too_many"));
+        assertEquals(LineMessages.LINK_INVALID, LineMessages.keyForCode("line.link.duplicate"));
+        assertEquals(LineMessages.LINK_CYCLE, LineMessages.keyForCode("line.link.cycle"));
+        assertEquals(LineMessages.EDIT_LOCKED, LineMessages.keyForCode("line.edit_locked"));
         assertEquals(LineMessages.ERROR, LineMessages.keyForCode("unexpected.code"));
     }
 }
