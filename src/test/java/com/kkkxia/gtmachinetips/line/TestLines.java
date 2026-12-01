@@ -20,7 +20,14 @@ public final class TestLines {
     }
 
     public static MachineEntry machine(MachineHost host, String name) {
-        return MachineEntry.create(host, "", name, recipe("test recipe", 480L, 60), new EnergySupply(512L, 2.0D), NOW);
+        return MachineEntry.create(
+            host,
+            "",
+            name,
+            "gt.recipe.centrifuge",
+            recipe("test recipe", 480L, 60),
+            new EnergySupply(512L, 2.0D),
+            NOW);
     }
 
     public static ProductionLine line(String name, MachineEntry... machines) {

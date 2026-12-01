@@ -41,6 +41,10 @@ public final class LineNetwork {
         channel.registerMessage(SaveLineResultHandler.class, SaveLineResultMessage.class, 3, Side.CLIENT);
         channel.registerMessage(DeleteLineHandler.class, DeleteLineMessage.class, 4, Side.SERVER);
         channel.registerMessage(DeleteLineResultHandler.class, DeleteLineResultMessage.class, 5, Side.CLIENT);
+        channel.registerMessage(BeginCaptureHandler.class, BeginCaptureMessage.class, 6, Side.SERVER);
+        channel.registerMessage(BeginCaptureResultHandler.class, BeginCaptureResultMessage.class, 7, Side.CLIENT);
+        channel.registerMessage(CancelCaptureHandler.class, CancelCaptureMessage.class, 8, Side.SERVER);
+        channel.registerMessage(CaptureResultHandler.class, CaptureResultMessage.class, 9, Side.CLIENT);
     }
 
     public static void requestLines() {
@@ -55,6 +59,16 @@ public final class LineNetwork {
         if (channel != null) channel.sendToServer(new DeleteLineMessage(lineId, targetRevision, requestId));
     }
 
+    public static void beginCapture(UUID lineId) {
+        if (channel != null && lineId != null) {
+            channel.sendToServer(new BeginCaptureMessage(lineId.toString()));
+        }
+    }
+
+    public static void cancelCapture() {
+        if (channel != null) channel.sendToServer(new CancelCaptureMessage());
+    }
+
     public static void sendLinesSnapshot(EntityPlayerMP player, LinesSnapshotMessage message) {
         if (channel != null && player != null) channel.sendTo(message, player);
     }
@@ -64,6 +78,14 @@ public final class LineNetwork {
     }
 
     public static void sendDeleteResult(EntityPlayerMP player, DeleteLineResultMessage message) {
+        if (channel != null && player != null) channel.sendTo(message, player);
+    }
+
+    public static void sendBeginCaptureResult(EntityPlayerMP player, BeginCaptureResultMessage message) {
+        if (channel != null && player != null) channel.sendTo(message, player);
+    }
+
+    public static void sendCaptureResult(EntityPlayerMP player, CaptureResultMessage message) {
         if (channel != null && player != null) channel.sendTo(message, player);
     }
 
@@ -155,6 +177,45 @@ public final class LineNetwork {
         @Override
         public IMessage onMessage(DeleteLineResultMessage message, MessageContext ctx) {
             enqueueClient(() -> GTMachineTips.proxy.handleDeleteLineResult(message));
+            return null;
+        }
+    }
+
+    public static final class BeginCaptureHandler implements IMessageHandler<BeginCaptureMessage, IMessage> {
+
+        @Override
+        public IMessage onMessage(BeginCaptureMessage message, MessageContext ctx) {
+            EntityPlayerMP player = ctx.getServerHandler().playerEntity;
+            enqueueServer(() -> LineServerActions.beginCapture(player, message));
+            return null;
+        }
+    }
+
+    public static final class BeginCaptureResultHandler
+        implements IMessageHandler<BeginCaptureResultMessage, IMessage> {
+
+        @Override
+        public IMessage onMessage(BeginCaptureResultMessage message, MessageContext ctx) {
+            enqueueClient(() -> GTMachineTips.proxy.handleBeginCaptureResult(message));
+            return null;
+        }
+    }
+
+    public static final class CancelCaptureHandler implements IMessageHandler<CancelCaptureMessage, IMessage> {
+
+        @Override
+        public IMessage onMessage(CancelCaptureMessage message, MessageContext ctx) {
+            EntityPlayerMP player = ctx.getServerHandler().playerEntity;
+            enqueueServer(() -> LineServerActions.cancelCapture(player));
+            return null;
+        }
+    }
+
+    public static final class CaptureResultHandler implements IMessageHandler<CaptureResultMessage, IMessage> {
+
+        @Override
+        public IMessage onMessage(CaptureResultMessage message, MessageContext ctx) {
+            enqueueClient(() -> GTMachineTips.proxy.handleCaptureResult(message));
             return null;
         }
     }

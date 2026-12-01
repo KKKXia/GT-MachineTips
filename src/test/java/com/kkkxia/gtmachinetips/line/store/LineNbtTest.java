@@ -42,6 +42,11 @@ public class LineNbtTest {
                 .get(0)
                 .recipe()
                 .rawEut());
+        assertEquals(
+            "gt.recipe.centrifuge",
+            decoded.machines()
+                .get(0)
+                .recipeMapId());
         assertTrue(warnings.isEmpty());
     }
 

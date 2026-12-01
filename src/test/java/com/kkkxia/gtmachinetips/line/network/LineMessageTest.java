@@ -12,6 +12,8 @@ import net.minecraft.nbt.NBTTagList;
 import org.junit.Test;
 
 import com.kkkxia.gtmachinetips.line.TestLines;
+import com.kkkxia.gtmachinetips.line.domain.MachineCandidate;
+import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.store.LineNbt;
 
@@ -95,6 +97,50 @@ public class LineMessageTest {
         assertEquals(lineId, deleteDecoded.lineId());
         assertEquals(4L, deleteDecoded.revision());
         deleteBuffer.release();
+    }
+
+    @Test
+    public void captureMessagesRoundTrip() {
+        String lineId = UUID.randomUUID()
+            .toString();
+        BeginCaptureMessage begin = new BeginCaptureMessage(lineId);
+        ByteBuf beginBuffer = Unpooled.buffer();
+        begin.toBytes(beginBuffer);
+        BeginCaptureMessage beginDecoded = new BeginCaptureMessage();
+        beginDecoded.fromBytes(beginBuffer);
+        assertEquals(lineId, beginDecoded.lineId());
+        beginBuffer.release();
+
+        BeginCaptureResultMessage beginResult = new BeginCaptureResultMessage(
+            true,
+            LineMessages.CAPTURE_STARTED,
+            lineId);
+        ByteBuf beginResultBuffer = Unpooled.buffer();
+        beginResult.toBytes(beginResultBuffer);
+        BeginCaptureResultMessage beginResultDecoded = new BeginCaptureResultMessage();
+        beginResultDecoded.fromBytes(beginResultBuffer);
+        assertTrue(beginResultDecoded.success());
+        assertEquals(LineMessages.CAPTURE_STARTED, beginResultDecoded.messageKey());
+        beginResultBuffer.release();
+
+        MachineCandidate candidate = new MachineCandidate(
+            new MachineHost(7, 12, 64, 30),
+            "gt.blockmachines",
+            "Centrifuge",
+            "gt.recipe.centrifuge");
+        CaptureResultMessage capture = new CaptureResultMessage(true, "", lineId, candidate);
+        ByteBuf captureBuffer = Unpooled.buffer();
+        capture.toBytes(captureBuffer);
+        CaptureResultMessage captureDecoded = new CaptureResultMessage();
+        captureDecoded.fromBytes(captureBuffer);
+        assertEquals(lineId, captureDecoded.lineId());
+        assertTrue(captureDecoded.success());
+        MachineCandidate decoded = captureDecoded.candidate();
+        assertEquals(candidate.host(), decoded.host());
+        assertEquals(candidate.machineKey(), decoded.machineKey());
+        assertEquals(candidate.machineName(), decoded.machineName());
+        assertEquals(candidate.recipeMapId(), decoded.recipeMapId());
+        captureBuffer.release();
     }
 
     @Test

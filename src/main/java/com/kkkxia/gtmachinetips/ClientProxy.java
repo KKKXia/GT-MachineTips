@@ -1,5 +1,10 @@
 package com.kkkxia.gtmachinetips;
 
+import net.minecraftforge.common.MinecraftForge;
+
+import com.kkkxia.gtmachinetips.client.nei.NeiNotebookIntegration;
+import com.kkkxia.gtmachinetips.line.network.BeginCaptureResultMessage;
+import com.kkkxia.gtmachinetips.line.network.CaptureResultMessage;
 import com.kkkxia.gtmachinetips.line.network.DeleteLineResultMessage;
 import com.kkkxia.gtmachinetips.line.network.LineClientTickHandler;
 import com.kkkxia.gtmachinetips.line.network.LinesSnapshotMessage;
@@ -17,6 +22,7 @@ public class ClientProxy extends CommonProxy {
         FMLCommonHandler.instance()
             .bus()
             .register(new LineClientTickHandler());
+        MinecraftForge.EVENT_BUS.register(new NeiNotebookIntegration());
     }
 
     @Override
@@ -35,5 +41,22 @@ public class ClientProxy extends CommonProxy {
     public void handleDeleteLineResult(DeleteLineResultMessage message) {
         LineClientState.get()
             .applyDeleteResult(message);
+    }
+
+    @Override
+    public void handleBeginCaptureResult(BeginCaptureResultMessage message) {
+        LineClientState.get()
+            .applyBeginCaptureResult(message);
+    }
+
+    @Override
+    public void handleCaptureResult(CaptureResultMessage message) {
+        LineClientState.get()
+            .applyCaptureResult(message);
+    }
+
+    @Override
+    public boolean openRecipePool(String recipeMapId) {
+        return NeiNotebookIntegration.openRecipePool(recipeMapId);
     }
 }

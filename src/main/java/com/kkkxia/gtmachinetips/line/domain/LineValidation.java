@@ -17,6 +17,7 @@ public final class LineValidation {
     public static final int MAX_DESCRIPTION = 1000;
     public static final int MAX_MACHINE_NAME = 80;
     public static final int MAX_MACHINE_KEY = 256;
+    public static final int MAX_RECIPE_MAP_ID = 256;
     public static final int MAX_RECIPE_NAME = 80;
     public static final int MAX_RECIPE_NOTE = 500;
     public static final long MAX_RAW_EUT = 2147483640L;
@@ -90,6 +91,10 @@ public final class LineValidation {
             if (machine.machineKey()
                 .length() > MAX_MACHINE_KEY) {
                 errors.add("line.machine.key.too_long");
+            }
+            if (machine.recipeMapId()
+                .length() > MAX_RECIPE_MAP_ID) {
+                errors.add("line.machine.recipe_map.too_long");
             }
             if (machine.createdAt() < 0L || machine.updatedAt() < 0L) {
                 errors.add("line.machine.time.invalid");

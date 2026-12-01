@@ -115,6 +115,7 @@ public final class LineNbt {
                 .z());
         tag.setString("machineKey", machine.machineKey());
         tag.setString("machineName", machine.machineName());
+        tag.setString("recipeMap", machine.recipeMapId());
         tag.setLong("created", machine.createdAt());
         tag.setLong("updated", machine.updatedAt());
         tag.setLong("rev", machine.revision());
@@ -137,6 +138,7 @@ public final class LineNbt {
             host,
             tag.getString("machineKey"),
             tag.getString("machineName"),
+            tag.getString("recipeMap"),
             recipe,
             energy,
             tag.getLong("created"),

@@ -6,15 +6,29 @@ import java.util.function.Consumer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.StatCollector;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.cleanroommc.modularui.factory.PlayerInventoryGuiFactory;
 import com.kkkxia.gtmachinetips.item.EngineeringNotebookItem;
+import com.kkkxia.gtmachinetips.line.capture.LineCaptureManager;
+import com.kkkxia.gtmachinetips.line.domain.LineValidation;
 import com.kkkxia.gtmachinetips.line.domain.LineValidationException;
+import com.kkkxia.gtmachinetips.line.domain.MachineCandidate;
+import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.store.LineNbt;
 import com.kkkxia.gtmachinetips.line.store.LineStore;
+
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.interfaces.tileentity.RecipeMapWorkable;
+import gregtech.api.metatileentity.implementations.MTEHatch;
+import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
+import gregtech.api.recipe.RecipeMap;
 
 /** Server-side line operations, always executed from the tick END task queue. */
 public final class LineServerActions {
@@ -23,6 +37,183 @@ public final class LineServerActions {
     private static final Consumer<String> WARN = message -> LOG.warn(message);
 
     private LineServerActions() {}
+
+    public static void beginCapture(EntityPlayerMP player, BeginCaptureMessage message) {
+        if (!canUse(player)) {
+            LineNetwork.sendBeginCaptureResult(
+                player,
+                new BeginCaptureResultMessage(false, LineMessages.NOT_HOLDING_NOTEBOOK, message.lineId()));
+            return;
+        }
+        LineStore store = LineStore.get();
+        if (store == null) {
+            LineNetwork.sendBeginCaptureResult(
+                player,
+                new BeginCaptureResultMessage(false, LineMessages.SERVER_UNAVAILABLE, message.lineId()));
+            return;
+        }
+        UUID lineId;
+        try {
+            lineId = UUID.fromString(message.lineId());
+        } catch (IllegalArgumentException e) {
+            LineNetwork.sendBeginCaptureResult(
+                player,
+                new BeginCaptureResultMessage(false, LineMessages.CAPTURE_LINE_MISSING, message.lineId()));
+            sendChat(player, LineMessages.CAPTURE_LINE_MISSING);
+            return;
+        }
+        if (store.getLine(lineId) == null) {
+            LineNetwork.sendBeginCaptureResult(
+                player,
+                new BeginCaptureResultMessage(false, LineMessages.CAPTURE_LINE_MISSING, lineId.toString()));
+            sendChat(player, LineMessages.CAPTURE_LINE_MISSING);
+            return;
+        }
+        LineCaptureManager.begin(player.getUniqueID(), lineId);
+        LineNetwork.sendBeginCaptureResult(
+            player,
+            new BeginCaptureResultMessage(true, LineMessages.CAPTURE_STARTED, lineId.toString()));
+        sendChat(player, LineMessages.CAPTURE_STARTED);
+        sendChat(player, LineMessages.CAPTURE_HINT);
+    }
+
+    public static void cancelCapture(EntityPlayerMP player) {
+        if (player != null) LineCaptureManager.cancel(player.getUniqueID());
+    }
+
+    /**
+     * Returns true when the click belonged to a capture session, even if the target was rejected.
+     */
+    public static boolean captureMachine(EntityPlayerMP player, int x, int y, int z) {
+        LineCaptureManager.Session session = LineCaptureManager.get(player.getUniqueID());
+        if (session == null) return false;
+        if (!isHoldingNotebook(player)) {
+            LineCaptureManager.cancel(player.getUniqueID());
+            LineNetwork.sendCaptureResult(
+                player,
+                new CaptureResultMessage(
+                    false,
+                    LineMessages.NOT_HOLDING_NOTEBOOK,
+                    session.lineId()
+                        .toString(),
+                    null));
+            return true;
+        }
+        if (!player.worldObj.blockExists(x, y, z)) {
+            sendChat(player, LineMessages.CAPTURE_NOT_LOADED);
+            return true;
+        }
+        if (player.getDistanceSq(x + 0.5D, y + 0.5D, z + 0.5D) > 64.0D) {
+            sendChat(player, LineMessages.CAPTURE_TOO_FAR);
+            return true;
+        }
+
+        if (!(player.worldObj.getTileEntity(x, y, z) instanceof IGregTechTileEntity tile)) {
+            sendChat(player, LineMessages.CAPTURE_NOT_GT);
+            return true;
+        }
+        IMetaTileEntity metaTile = tile.getMetaTileEntity();
+        if (metaTile == null) {
+            sendChat(player, LineMessages.CAPTURE_NOT_GT);
+            return true;
+        }
+        if (metaTile instanceof MTEHatch) {
+            sendChat(player, LineMessages.CAPTURE_HATCH);
+            return true;
+        }
+        if (!(metaTile instanceof RecipeMapWorkable) && !(metaTile instanceof MTEMultiBlockBase)) {
+            sendChat(player, LineMessages.CAPTURE_NOT_GT);
+            return true;
+        }
+
+        LineStore store = LineStore.get();
+        if (store == null) {
+            sendChat(player, LineMessages.SERVER_UNAVAILABLE);
+            return true;
+        }
+        if (store.getLine(session.lineId()) == null) {
+            LineCaptureManager.consume(player.getUniqueID());
+            LineNetwork.sendCaptureResult(
+                player,
+                new CaptureResultMessage(
+                    false,
+                    LineMessages.CAPTURE_LINE_MISSING,
+                    session.lineId()
+                        .toString(),
+                    null));
+            sendChat(player, LineMessages.CAPTURE_LINE_MISSING);
+            return true;
+        }
+
+        MachineHost host = new MachineHost(player.worldObj.provider.dimensionId, x, y, z);
+        if (store.getLineByHost(host) != null) {
+            sendChat(player, LineMessages.CAPTURE_DUPLICATE);
+            return true;
+        }
+
+        LineCaptureManager.consume(player.getUniqueID());
+        String machineName = metaTile.getLocalName();
+        if (machineName == null || machineName.trim()
+            .isEmpty()) {
+            machineName = metaTile.getMetaName();
+        }
+        if (machineName == null || machineName.trim()
+            .isEmpty()) {
+            machineName = "GT machine";
+        }
+        String recipeMapId = recipeMapId(metaTile);
+        if (recipeMapId.isEmpty()) {
+            sendChat(player, LineMessages.CAPTURE_NO_RECIPE_MAP);
+        }
+        MachineCandidate candidate = new MachineCandidate(
+            host,
+            truncate(metaTile.getMetaName(), LineValidation.MAX_MACHINE_KEY),
+            truncate(machineName, LineValidation.MAX_MACHINE_NAME),
+            truncate(recipeMapId, LineValidation.MAX_RECIPE_MAP_ID));
+        LineNetwork.sendCaptureResult(
+            player,
+            new CaptureResultMessage(
+                true,
+                "",
+                session.lineId()
+                    .toString(),
+                candidate));
+        PlayerInventoryGuiFactory.INSTANCE.openFromMainHand(player);
+        return true;
+    }
+
+    private static String truncate(String value, int maxLength) {
+        if (value == null) return "";
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
+    }
+
+    private static String recipeMapId(IMetaTileEntity metaTile) {
+        RecipeMap<?> recipeMap = null;
+        if (metaTile instanceof RecipeMapWorkable workable) {
+            recipeMap = workable.getRecipeMap();
+            if (recipeMap == null) {
+                for (RecipeMap<?> available : workable.getAvailableRecipeMaps()) {
+                    if (available != null) {
+                        recipeMap = available;
+                        break;
+                    }
+                }
+            }
+        } else if (metaTile instanceof MTEMultiBlockBase multiblock) {
+            recipeMap = multiblock.getRecipeMap();
+        }
+        return recipeMap == null ? "" : recipeMap.unlocalizedName;
+    }
+
+    public static boolean hasCaptureSession(EntityPlayerMP player) {
+        return player != null && LineCaptureManager.get(player.getUniqueID()) != null;
+    }
+
+    public static void sendChat(EntityPlayerMP player, String key) {
+        if (player != null) {
+            player.addChatComponentMessage(new ChatComponentText(StatCollector.translateToLocal(key)));
+        }
+    }
 
     public static void requestLines(EntityPlayerMP player) {
         if (!canUse(player)) return;
@@ -150,10 +341,13 @@ public final class LineServerActions {
 
     private static boolean canUse(EntityPlayerMP player) {
         MinecraftServer server = MinecraftServer.getServer();
-        if (player == null || server == null || !server.getConfigurationManager().playerEntityList.contains(player)) {
-            return false;
-        }
-        ItemStack held = player.getHeldItem();
+        return player != null && server != null
+            && server.getConfigurationManager().playerEntityList.contains(player)
+            && isHoldingNotebook(player);
+    }
+
+    private static boolean isHoldingNotebook(EntityPlayerMP player) {
+        ItemStack held = player == null ? null : player.getHeldItem();
         return held != null && held.getItem() instanceof EngineeringNotebookItem;
     }
 }

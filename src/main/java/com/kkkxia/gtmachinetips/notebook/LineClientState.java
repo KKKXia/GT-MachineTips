@@ -13,14 +13,26 @@ import net.minecraft.util.StatCollector;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kkkxia.gtmachinetips.GTMachineTips;
+import com.kkkxia.gtmachinetips.line.capture.LineCaptureManager;
+import com.kkkxia.gtmachinetips.line.domain.EnergySupply;
 import com.kkkxia.gtmachinetips.line.domain.LineValidation;
+import com.kkkxia.gtmachinetips.line.domain.MachineCandidate;
+import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
+import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
+import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
+import com.kkkxia.gtmachinetips.line.domain.VoltageTier;
+import com.kkkxia.gtmachinetips.line.network.BeginCaptureResultMessage;
+import com.kkkxia.gtmachinetips.line.network.CaptureResultMessage;
 import com.kkkxia.gtmachinetips.line.network.DeleteLineResultMessage;
 import com.kkkxia.gtmachinetips.line.network.LineMessages;
 import com.kkkxia.gtmachinetips.line.network.LineNetwork;
 import com.kkkxia.gtmachinetips.line.network.LinesSnapshotMessage;
 import com.kkkxia.gtmachinetips.line.network.SaveLineResultMessage;
 import com.kkkxia.gtmachinetips.line.store.LineNbt;
+
+import gregtech.api.recipe.RecipeMap;
 
 /** Client-side line view cache and notebook editor state. All mutations happen on the client thread. */
 public final class LineClientState {
@@ -35,6 +47,7 @@ public final class LineClientState {
     private int nextRequestId = 1;
     private int pendingSaveRequestId = -1;
     private int pendingDeleteRequestId = -1;
+    private boolean pendingSaveIsMachine;
     private boolean editing;
     private boolean editingNew;
     private UUID editingLineId;
@@ -45,6 +58,32 @@ public final class LineClientState {
     private String statusKey;
     private Object[] statusArgs = new Object[0];
     private boolean statusError;
+
+    private boolean capturePending;
+    private long captureStartedAt;
+    private UUID captureLineId;
+
+    private boolean machineEditing;
+    private boolean machineNew;
+    private UUID machineLineId;
+    private UUID machineId;
+    private MachineHost machineHost;
+    private String machineKey = "";
+    private String machineName = "";
+    private String machineRecipeMapId = "";
+    private long machineCreatedAt;
+    private long machineRevision;
+    private String machineRecipeName = "";
+    private String machineRawEutText = "";
+    private String machineDurationText = "";
+    private String machineRecipeNote = "";
+    private VoltageTier machineRecipeTier = VoltageTier.ULV;
+    private boolean machineRecipeTierManual;
+    private String machineVoltageText = "";
+    private String machineAmperageText = "";
+    private boolean machineDeleteConfirm;
+    private boolean recipePickActive;
+    private String recipePickMapId = "";
 
     private LineClientState(boolean clientSide) {
         this.clientSide = clientSide;
@@ -61,18 +100,26 @@ public final class LineClientState {
     public void onScreenOpened() {
         if (!clientSide) return;
         editing = false;
+        machineEditing = false;
         deleteConfirm = false;
+        machineDeleteConfirm = false;
+        recipePickActive = false;
         snapshotPending = false;
         pendingSaveRequestId = -1;
         pendingDeleteRequestId = -1;
+        pendingSaveIsMachine = false;
         clearStatus();
         requestSnapshot();
     }
 
     public void onScreenClosed() {
         if (!clientSide) return;
+        if (recipePickActive || capturePending) return;
         editing = false;
+        machineEditing = false;
         deleteConfirm = false;
+        machineDeleteConfirm = false;
+        recipePickActive = false;
         clearStatus();
     }
 
@@ -82,10 +129,15 @@ public final class LineClientState {
         storeRevision = 0L;
         selectedLineId = null;
         editing = false;
+        machineEditing = false;
         deleteConfirm = false;
+        machineDeleteConfirm = false;
+        recipePickActive = false;
+        capturePending = false;
         snapshotPending = false;
         pendingSaveRequestId = -1;
         pendingDeleteRequestId = -1;
+        pendingSaveIsMachine = false;
         clearStatus();
     }
 
@@ -119,6 +171,13 @@ public final class LineClientState {
             editing = false;
             setStatus(LineMessages.NOT_FOUND, true);
         }
+        if (machineEditing) {
+            ProductionLine line = findLine(machineLineId);
+            if (line == null || (!machineNew && findMachine(line, machineId) == null)) {
+                machineEditing = false;
+                setStatus(LineMessages.MACHINE_NOT_FOUND, true);
+            }
+        }
         if (LineMessages.LOADING.equals(statusKey)) {
             clearStatus();
         }
@@ -126,22 +185,33 @@ public final class LineClientState {
 
     public void applySaveResult(SaveLineResultMessage message) {
         if (!clientSide || message.requestId() != pendingSaveRequestId) return;
+        boolean wasMachineSave = pendingSaveIsMachine;
         pendingSaveRequestId = -1;
+        pendingSaveIsMachine = false;
         storeRevision = message.revision();
         ProductionLine latest = readLine(message.line());
         if (latest != null) {
             replaceLine(latest);
         }
         if (message.success()) {
-            editing = false;
-            deleteConfirm = false;
+            if (wasMachineSave) {
+                machineEditing = false;
+                machineDeleteConfirm = false;
+                recipePickActive = false;
+            } else {
+                editing = false;
+                deleteConfirm = false;
+            }
             setStatus(LineMessages.SAVED, false);
             return;
         }
         setStatus(message.messageKey(), true);
         if (LineMessages.STALE.equals(message.messageKey()) || LineMessages.NOT_FOUND.equals(message.messageKey())) {
             editing = false;
+            machineEditing = false;
             deleteConfirm = false;
+            machineDeleteConfirm = false;
+            recipePickActive = false;
             requestSnapshot();
         }
     }
@@ -168,8 +238,79 @@ public final class LineClientState {
         }
     }
 
+    public void applyBeginCaptureResult(BeginCaptureResultMessage message) {
+        if (!clientSide) return;
+        if (!message.success()) {
+            capturePending = false;
+            captureLineId = null;
+            setStatus(message.messageKey(), true);
+        }
+    }
+
+    public void applyCaptureResult(CaptureResultMessage message) {
+        if (!clientSide) return;
+        capturePending = false;
+        captureLineId = null;
+        if (!message.success()) {
+            setStatus(message.messageKey(), true);
+            return;
+        }
+        MachineCandidate candidate = message.candidate();
+        UUID lineId;
+        try {
+            lineId = UUID.fromString(message.lineId());
+        } catch (IllegalArgumentException e) {
+            setStatus(LineMessages.INVALID, true);
+            return;
+        }
+        ProductionLine line = findLine(lineId);
+        if (line == null || candidate == null) {
+            setStatus(LineMessages.CAPTURE_LINE_MISSING, true);
+            requestSnapshot();
+            return;
+        }
+        selectedLineId = lineId;
+        beginMachineDraft(lineId, candidate);
+        setStatus(LineMessages.CAPTURE_DONE, false);
+    }
+
+    public void beginCapture() {
+        if (!clientSide || !hasSelection() || editing || machineEditing || isBusy() || isCapturing()) return;
+        ProductionLine line = selectedLine().orElse(null);
+        if (line == null) return;
+        capturePending = true;
+        captureStartedAt = System.currentTimeMillis();
+        captureLineId = line.id();
+        setStatus(LineMessages.CAPTURE_STARTED, false);
+        LineNetwork.beginCapture(line.id());
+    }
+
+    public void cancelCapture() {
+        if (!clientSide) return;
+        if (capturePending) LineNetwork.cancelCapture();
+        capturePending = false;
+        captureLineId = null;
+    }
+
+    public boolean isCapturing() {
+        if (!capturePending) return false;
+        if (System.currentTimeMillis() - captureStartedAt > LineCaptureManager.TIMEOUT_MS) {
+            capturePending = false;
+            captureLineId = null;
+            return false;
+        }
+        return true;
+    }
+
     public void selectLineAt(int index) {
-        if (!clientSide || editing || isBusy() || index < 0 || index >= lines.size()) return;
+        if (!clientSide || editing
+            || machineEditing
+            || isBusy()
+            || isCapturing()
+            || index < 0
+            || index >= lines.size()) {
+            return;
+        }
         selectedLineId = lines.get(index)
             .id();
         deleteConfirm = false;
@@ -177,7 +318,7 @@ public final class LineClientState {
     }
 
     public void beginCreate() {
-        if (!clientSide || editing || isBusy()) return;
+        if (!clientSide || editing || machineEditing || isBusy() || isCapturing()) return;
         if (lines.size() >= LineValidation.MAX_LINES) {
             setStatus(LineMessages.LIMIT, true);
             return;
@@ -192,7 +333,7 @@ public final class LineClientState {
     }
 
     public void beginEdit() {
-        if (!clientSide || editing || isBusy()) return;
+        if (!clientSide || editing || machineEditing || isBusy() || isCapturing()) return;
         ProductionLine line = selectedLine().orElse(null);
         if (line == null) return;
         editing = true;
@@ -264,12 +405,13 @@ public final class LineClientState {
             editingNew ? 1L : base.revision() + 1L);
         int requestId = nextRequestId++;
         pendingSaveRequestId = requestId;
+        pendingSaveIsMachine = false;
         setStatus(LineMessages.SAVING, false);
         LineNetwork.saveLine(draft, editingNew ? 0L : base.revision(), requestId);
     }
 
     public void beginDelete() {
-        if (!clientSide || !hasSelection() || editing || isBusy()) return;
+        if (!clientSide || !hasSelection() || editing || machineEditing || isBusy() || isCapturing()) return;
         deleteConfirm = true;
         clearStatus();
     }
@@ -279,7 +421,7 @@ public final class LineClientState {
     }
 
     public void confirmDelete() {
-        if (!clientSide || !deleteConfirm || editing || isBusy()) return;
+        if (!clientSide || !deleteConfirm || editing || machineEditing || isBusy()) return;
         ProductionLine line = selectedLine().orElse(null);
         if (line == null) return;
         int requestId = nextRequestId++;
@@ -287,6 +429,383 @@ public final class LineClientState {
         deleteConfirm = false;
         setStatus(LineMessages.DELETING, false);
         LineNetwork.deleteLine(line.id(), line.revision(), requestId);
+    }
+
+    public void beginMachineEditAt(int index) {
+        if (!clientSide || editing || machineEditing || isBusy() || isCapturing()) return;
+        ProductionLine line = selectedLine().orElse(null);
+        if (line == null || index < 0 || index >= line.machineCount()) return;
+        MachineEntry machine = line.machines()
+            .get(index);
+        machineEditing = true;
+        machineNew = false;
+        machineLineId = line.id();
+        machineId = machine.id();
+        machineHost = machine.host();
+        machineKey = machine.machineKey();
+        machineName = machine.machineName();
+        machineRecipeMapId = machine.recipeMapId();
+        machineCreatedAt = machine.createdAt();
+        machineRevision = machine.revision();
+        RecipeCard recipe = machine.recipe();
+        machineRecipeName = recipe.name();
+        machineRawEutText = Long.toString(recipe.rawEut());
+        machineDurationText = Integer.toString(recipe.durationTicks());
+        machineRecipeTier = recipe.minVoltageTier();
+        machineRecipeTierManual = true;
+        machineRecipeNote = recipe.note();
+        machineVoltageText = Long.toString(
+            machine.energy()
+                .voltage());
+        machineAmperageText = Double.toString(
+            machine.energy()
+                .amperage());
+        machineDeleteConfirm = false;
+        recipePickActive = false;
+        clearStatus();
+    }
+
+    private void beginMachineDraft(UUID lineId, MachineCandidate candidate) {
+        machineEditing = true;
+        machineNew = true;
+        machineLineId = lineId;
+        machineId = null;
+        machineHost = candidate.host();
+        machineKey = candidate.machineKey();
+        machineName = candidate.machineName();
+        machineRecipeMapId = candidate.recipeMapId();
+        machineCreatedAt = System.currentTimeMillis();
+        machineRevision = 1L;
+        machineRecipeName = "";
+        machineRawEutText = "";
+        machineDurationText = "";
+        machineRecipeTier = VoltageTier.ULV;
+        machineRecipeTierManual = false;
+        machineRecipeNote = "";
+        machineVoltageText = "";
+        machineAmperageText = "";
+        machineDeleteConfirm = false;
+        recipePickActive = false;
+    }
+
+    public void cancelMachineEdit() {
+        if (!clientSide || !machineEditing || pendingSaveRequestId != -1) return;
+        machineEditing = false;
+        machineDeleteConfirm = false;
+        recipePickActive = false;
+        clearStatus();
+    }
+
+    public String machineRecipeName() {
+        return machineRecipeName;
+    }
+
+    public String machineRawEutText() {
+        return machineRawEutText;
+    }
+
+    public String machineDurationText() {
+        return machineDurationText;
+    }
+
+    public String machineRecipeNote() {
+        return machineRecipeNote;
+    }
+
+    public String machineVoltageText() {
+        return machineVoltageText;
+    }
+
+    public String machineAmperageText() {
+        return machineAmperageText;
+    }
+
+    public void setMachineRecipeName(String value) {
+        machineRecipeName = value == null ? "" : value;
+    }
+
+    public void setMachineRawEutText(String value) {
+        machineRawEutText = value == null ? "" : value;
+    }
+
+    public void setMachineDurationText(String value) {
+        machineDurationText = value == null ? "" : value;
+    }
+
+    public void setMachineRecipeNote(String value) {
+        machineRecipeNote = value == null ? "" : value;
+    }
+
+    public void setMachineVoltageText(String value) {
+        machineVoltageText = value == null ? "" : value;
+    }
+
+    public void setMachineAmperageText(String value) {
+        machineAmperageText = value == null ? "" : value;
+    }
+
+    public String machineEditorTitle() {
+        return StatCollector.translateToLocal(
+            machineNew ? "gui.gtmachinetips.machine.new_title" : "gui.gtmachinetips.machine.edit_title");
+    }
+
+    public String machineHostText() {
+        if (machineHost == null) return "";
+        return StatCollector.translateToLocalFormatted(
+            "gui.gtmachinetips.machine.host",
+            machineHost.dimension(),
+            machineHost.x(),
+            machineHost.y(),
+            machineHost.z());
+    }
+
+    public String machineRecipePoolText() {
+        return StatCollector.translateToLocalFormatted(
+            "gui.gtmachinetips.machine.recipe_pool",
+            machineRecipeMapId.isEmpty() ? StatCollector.translateToLocal("gui.gtmachinetips.machine.recipe_pool_none")
+                : machineRecipeMapId);
+    }
+
+    public String machineRecipeTierLabel() {
+        return currentRecipeTier().name();
+    }
+
+    public String machineRecipeTierText() {
+        return StatCollector
+            .translateToLocalFormatted("gui.gtmachinetips.machine.recipe_tier", machineRecipeTierLabel());
+    }
+
+    public void cycleMachineRecipeTier() {
+        VoltageTier[] tiers = VoltageTier.values();
+        machineRecipeTier = tiers[(currentRecipeTier().ordinal() + 1) % tiers.length];
+        machineRecipeTierManual = true;
+    }
+
+    public String machineVoltageTierLabel() {
+        Long voltage = parseLong(machineVoltageText);
+        return voltage == null || voltage <= 0L ? "?"
+            : VoltageTier.tierForVoltage(voltage)
+                .name();
+    }
+
+    public String machineVoltageTierText() {
+        return StatCollector
+            .translateToLocalFormatted("gui.gtmachinetips.machine.voltage_tier", machineVoltageTierLabel());
+    }
+
+    public boolean canPickRecipe() {
+        return machineEditing && !machineRecipeMapId.isEmpty() && !recipePickActive && !isBusy();
+    }
+
+    public void cycleMachineVoltageTier() {
+        Long parsed = parseLong(machineVoltageText);
+        long current = parsed == null ? 0L : parsed;
+        VoltageTier[] tiers = VoltageTier.values();
+        VoltageTier next = VoltageTier.ULV;
+        for (VoltageTier tier : tiers) {
+            if (tier.standardVoltage() > current) {
+                next = tier;
+                break;
+            }
+        }
+        machineVoltageText = Long.toString(next.standardVoltage());
+    }
+
+    public String machineEnergySummary() {
+        Long voltage = parseLong(machineVoltageText);
+        Double amperage = parseDouble(machineAmperageText);
+        if (voltage == null || voltage <= 0L || amperage == null || !Double.isFinite(amperage) || amperage <= 0.0D) {
+            return "";
+        }
+        return StatCollector.translateToLocalFormatted(
+            "gui.gtmachinetips.machine.supply_summary",
+            formatDouble(amperage),
+            voltage,
+            formatDouble(voltage * amperage));
+    }
+
+    public void beginRecipePick() {
+        if (!clientSide || !machineEditing || recipePickActive) return;
+        if (machineRecipeMapId.isEmpty()) {
+            setStatus(LineMessages.RECIPE_POOL_UNAVAILABLE, true);
+            return;
+        }
+        recipePickActive = true;
+        recipePickMapId = machineRecipeMapId;
+        if (!GTMachineTips.proxy.openRecipePool(recipePickMapId)) {
+            cancelRecipePick();
+            setStatus(LineMessages.RECIPE_POOL_UNAVAILABLE, true);
+        }
+    }
+
+    public void cancelRecipePick() {
+        recipePickActive = false;
+        recipePickMapId = "";
+    }
+
+    public boolean canAcceptNeiRecipe() {
+        return clientSide && machineEditing && recipePickActive && !recipePickMapId.isEmpty();
+    }
+
+    public String recipePickMapId() {
+        return recipePickMapId;
+    }
+
+    public void acceptNeiRecipe(RecipeCard card) {
+        if (!canAcceptNeiRecipe() || card == null) return;
+        machineRecipeName = card.name();
+        machineRawEutText = Long.toString(card.rawEut());
+        machineDurationText = Integer.toString(card.durationTicks());
+        machineRecipeTier = card.minVoltageTier();
+        machineRecipeTierManual = true;
+        machineRecipeNote = card.note();
+        recipePickActive = false;
+        recipePickMapId = "";
+        setStatus(LineMessages.RECIPE_ADDED, false);
+    }
+
+    public void beginMachineDelete() {
+        if (!clientSide || !machineEditing || isBusy()) return;
+        if (machineNew) {
+            cancelMachineEdit();
+            return;
+        }
+        machineDeleteConfirm = true;
+    }
+
+    public void cancelMachineDelete() {
+        machineDeleteConfirm = false;
+    }
+
+    public void confirmMachineDelete() {
+        if (!clientSide || !machineEditing || !machineDeleteConfirm || isBusy()) return;
+        ProductionLine line = findLine(machineLineId);
+        if (line == null) {
+            machineEditing = false;
+            setStatus(LineMessages.MACHINE_NOT_FOUND, true);
+            return;
+        }
+        List<MachineEntry> machines = new ArrayList<>(
+            line.machines()
+                .size());
+        for (MachineEntry machine : line.machines()) {
+            if (machine.id()
+                .equals(machineId)) {
+                continue;
+            }
+            machines.add(machine);
+        }
+        long now = System.currentTimeMillis();
+        ProductionLine updated = new ProductionLine(
+            line.id(),
+            line.name(),
+            line.description(),
+            machines,
+            line.createdAt(),
+            now,
+            line.revision() + 1L);
+        machineDeleteConfirm = false;
+        submitMachineSave(updated, line.revision());
+    }
+
+    public void saveMachine() {
+        if (!clientSide || !machineEditing || pendingSaveRequestId != -1) return;
+        ProductionLine line = findLine(machineLineId);
+        if (line == null || machineHost == null) {
+            machineEditing = false;
+            setStatus(LineMessages.MACHINE_NOT_FOUND, true);
+            return;
+        }
+        String recipeName = machineRecipeName == null ? "" : machineRecipeName.trim();
+        if (recipeName.isEmpty()) {
+            setStatus(LineMessages.RECIPE_NAME_EMPTY, true);
+            return;
+        }
+        if (recipeName.length() > LineValidation.MAX_RECIPE_NAME) {
+            setStatus(LineMessages.RECIPE_NAME_TOO_LONG, true);
+            return;
+        }
+        Long rawEut = parseLong(machineRawEutText);
+        if (rawEut == null || rawEut < 0L || rawEut > LineValidation.MAX_RAW_EUT) {
+            setStatus(LineMessages.RECIPE_RAW_INVALID, true);
+            return;
+        }
+        Integer duration = parseInteger(machineDurationText);
+        if (duration == null || duration < 1 || duration > LineValidation.MAX_DURATION_TICKS) {
+            setStatus(LineMessages.RECIPE_DURATION_INVALID, true);
+            return;
+        }
+        String note = machineRecipeNote == null ? "" : machineRecipeNote;
+        if (note.length() > LineValidation.MAX_RECIPE_NOTE) {
+            setStatus(LineMessages.RECIPE_NOTE_TOO_LONG, true);
+            return;
+        }
+        VoltageTier tier = currentRecipeTier();
+        RecipeCard card = new RecipeCard(recipeName, rawEut, duration, tier, note);
+
+        Long voltage = parseLong(machineVoltageText);
+        Double amperage = parseDouble(machineAmperageText);
+        if (voltage == null || voltage <= 0L || voltage > VoltageTier.MAX.standardVoltage()) {
+            setStatus(LineMessages.ENERGY_VOLTAGE_INVALID, true);
+            return;
+        }
+        if (amperage == null || !Double.isFinite(amperage)
+            || amperage <= 0.0D
+            || amperage > EnergySupply.MAX_AMPERAGE) {
+            setStatus(LineMessages.ENERGY_AMPERAGE_INVALID, true);
+            return;
+        }
+        EnergySupply energy = new EnergySupply(voltage, amperage);
+
+        long now = System.currentTimeMillis();
+        MachineEntry entry;
+        List<MachineEntry> machines = new ArrayList<>(
+            line.machines()
+                .size() + 1);
+        if (machineNew) {
+            entry = MachineEntry.create(machineHost, machineKey, machineName, machineRecipeMapId, card, energy, now);
+            machines.addAll(line.machines());
+            machines.add(entry);
+        } else {
+            MachineEntry existing = findMachine(line, machineId);
+            if (existing == null) {
+                machineEditing = false;
+                setStatus(LineMessages.MACHINE_NOT_FOUND, true);
+                return;
+            }
+            entry = existing.withContent(
+                machineHost,
+                machineKey,
+                machineName,
+                machineRecipeMapId,
+                card,
+                energy,
+                machineCreatedAt,
+                now,
+                machineRevision + 1L);
+            for (MachineEntry machine : line.machines()) {
+                machines.add(
+                    machine.id()
+                        .equals(machineId) ? entry : machine);
+            }
+        }
+        ProductionLine updated = new ProductionLine(
+            line.id(),
+            line.name(),
+            line.description(),
+            machines,
+            line.createdAt(),
+            now,
+            line.revision() + 1L);
+        submitMachineSave(updated, line.revision());
+    }
+
+    private void submitMachineSave(ProductionLine updated, long targetRevision) {
+        int requestId = nextRequestId++;
+        pendingSaveRequestId = requestId;
+        pendingSaveIsMachine = true;
+        setStatus(LineMessages.SAVING, false);
+        LineNetwork.saveLine(updated, targetRevision, requestId);
     }
 
     public int lineCount() {
@@ -338,6 +857,32 @@ public final class LineClientState {
             String.format(Locale.ROOT, "%.2f", line.totalEut()));
     }
 
+    public int machineCount() {
+        ProductionLine line = selectedLine().orElse(null);
+        return line == null ? 0 : line.machineCount();
+    }
+
+    public String machineLabel(int index) {
+        ProductionLine line = selectedLine().orElse(null);
+        if (line == null || index < 0 || index >= line.machineCount()) return "";
+        MachineEntry machine = line.machines()
+            .get(index);
+        String name = machine.machineName();
+        if (name.length() > 12) {
+            name = name.substring(0, 11) + "...";
+        }
+        return name + " ("
+            + machine.host()
+                .x()
+            + ","
+            + machine.host()
+                .y()
+            + ","
+            + machine.host()
+                .z()
+            + ")";
+    }
+
     public String editorTitle() {
         return StatCollector
             .translateToLocal(editingNew ? "gui.gtmachinetips.line.new_title" : "gui.gtmachinetips.line.edit_title");
@@ -355,6 +900,22 @@ public final class LineClientState {
 
     public boolean isEditingNew() {
         return editingNew;
+    }
+
+    public boolean isMachineEditing() {
+        return machineEditing;
+    }
+
+    public boolean isMachineNew() {
+        return machineNew;
+    }
+
+    public boolean isMachineDeleteConfirm() {
+        return machineDeleteConfirm;
+    }
+
+    public boolean isRecipePickActive() {
+        return recipePickActive;
     }
 
     public boolean isDeleteConfirm() {
@@ -377,8 +938,23 @@ public final class LineClientState {
         return lines.size() < LineValidation.MAX_LINES;
     }
 
+    public boolean canAddMachine() {
+        return hasSelection() && !editing && !machineEditing && !isBusy() && !isCapturing();
+    }
+
     public long storeRevision() {
         return storeRevision;
+    }
+
+    private VoltageTier currentRecipeTier() {
+        if (machineRecipeTierManual) {
+            return machineRecipeTier == null ? VoltageTier.ULV : machineRecipeTier;
+        }
+        Long raw = parseLong(machineRawEutText);
+        if (raw == null || raw < 0L) return VoltageTier.ULV;
+        RecipeMap<?> recipeMap = RecipeMap.ALL_RECIPE_MAPS.get(machineRecipeMapId);
+        int amperage = recipeMap == null ? 1 : Math.max(1, recipeMap.getAmperage());
+        return VoltageTier.tierForRecipeEut(raw / amperage);
     }
 
     private ProductionLine findLine(UUID id) {
@@ -387,6 +963,17 @@ public final class LineClientState {
             if (line.id()
                 .equals(id)) {
                 return line;
+            }
+        }
+        return null;
+    }
+
+    private MachineEntry findMachine(ProductionLine line, UUID id) {
+        if (line == null || id == null) return null;
+        for (MachineEntry machine : line.machines()) {
+            if (machine.id()
+                .equals(id)) {
+                return machine;
             }
         }
         return null;
@@ -432,6 +1019,37 @@ public final class LineClientState {
             LOG.warn("Could not parse line from server", e);
             return null;
         }
+    }
+
+    private static Long parseLong(String value) {
+        if (value == null) return null;
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Integer parseInteger(String value) {
+        if (value == null) return null;
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Double parseDouble(String value) {
+        if (value == null) return null;
+        try {
+            return Double.parseDouble(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String formatDouble(double value) {
+        return String.format(Locale.ROOT, "%.2f", value);
     }
 
     private void setStatus(String key, boolean error, Object... args) {

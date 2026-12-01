@@ -7,6 +7,8 @@ import com.kkkxia.gtmachinetips.cover.CoverMachineTips;
 import com.kkkxia.gtmachinetips.cover.ItemMachineTipsCover;
 import com.kkkxia.gtmachinetips.cover.MachineTipsCoverIconContainer;
 import com.kkkxia.gtmachinetips.item.EngineeringNotebookItem;
+import com.kkkxia.gtmachinetips.line.network.BeginCaptureResultMessage;
+import com.kkkxia.gtmachinetips.line.network.CaptureResultMessage;
 import com.kkkxia.gtmachinetips.line.network.DeleteLineResultMessage;
 import com.kkkxia.gtmachinetips.line.network.LineNetwork;
 import com.kkkxia.gtmachinetips.line.network.LineServerTickHandler;
@@ -61,4 +63,12 @@ public class CommonProxy {
     public void handleSaveLineResult(SaveLineResultMessage message) {}
 
     public void handleDeleteLineResult(DeleteLineResultMessage message) {}
+
+    public void handleBeginCaptureResult(BeginCaptureResultMessage message) {}
+
+    public void handleCaptureResult(CaptureResultMessage message) {}
+
+    public boolean openRecipePool(String recipeMapId) {
+        return false;
+    }
 }
