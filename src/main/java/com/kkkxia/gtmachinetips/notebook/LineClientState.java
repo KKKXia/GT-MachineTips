@@ -22,6 +22,7 @@ import com.kkkxia.gtmachinetips.line.domain.LineValidation;
 import com.kkkxia.gtmachinetips.line.domain.MachineCandidate;
 import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
+import com.kkkxia.gtmachinetips.line.domain.MachineLink;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.domain.VoltageTier;
@@ -51,6 +52,7 @@ public final class LineClientState {
     private int pendingSaveRequestId = -1;
     private int pendingDeleteRequestId = -1;
     private boolean pendingSaveIsMachine;
+    private boolean pendingSaveIsGraph;
     private boolean editing;
     private boolean editingNew;
     private UUID editingLineId;
@@ -80,6 +82,10 @@ public final class LineClientState {
     private String machineKey = "";
     private String machineName = "";
     private String machineRecipeMapId = "";
+    private int machineCanvasX;
+    private int machineCanvasY;
+    private int pendingNewMachineX;
+    private int pendingNewMachineY;
     private long machineCreatedAt;
     private long machineRevision;
     private String machineRecipeName = "";
@@ -117,6 +123,7 @@ public final class LineClientState {
         pendingSaveRequestId = -1;
         pendingDeleteRequestId = -1;
         pendingSaveIsMachine = false;
+        pendingSaveIsGraph = false;
         clearStatus();
         requestSnapshot();
     }
@@ -147,6 +154,9 @@ public final class LineClientState {
         pendingSaveRequestId = -1;
         pendingDeleteRequestId = -1;
         pendingSaveIsMachine = false;
+        pendingSaveIsGraph = false;
+        pendingNewMachineX = 0;
+        pendingNewMachineY = 0;
         editLocks.clear();
         activeEditLockLineId = null;
         activeEditLockSelf = false;
@@ -160,6 +170,7 @@ public final class LineClientState {
         activeEditLockLineId = lineId;
         activeEditLockSelf = false;
         editLockMessageKey = "";
+        clearStatus();
         lastEditLockHeartbeat = System.currentTimeMillis();
         LineNetwork.acquireEditLock(lineId);
     }
@@ -172,6 +183,7 @@ public final class LineClientState {
         activeEditLockLineId = null;
         activeEditLockSelf = false;
         editLockMessageKey = "";
+        clearStatus();
     }
 
     public void tickEditLock() {
@@ -199,6 +211,9 @@ public final class LineClientState {
         if (lineId.equals(activeEditLockLineId)) {
             activeEditLockSelf = message.self() && message.locked();
             editLockMessageKey = message.messageKey();
+            if (!editLockMessageKey.isEmpty()) {
+                setStatus(editLockMessageKey, true);
+            }
             if (activeEditLockSelf) {
                 lastEditLockHeartbeat = System.currentTimeMillis();
             }
@@ -283,8 +298,10 @@ public final class LineClientState {
     public void applySaveResult(SaveLineResultMessage message) {
         if (!clientSide || message.requestId() != pendingSaveRequestId) return;
         boolean wasMachineSave = pendingSaveIsMachine;
+        boolean wasGraphSave = pendingSaveIsGraph;
         pendingSaveRequestId = -1;
         pendingSaveIsMachine = false;
+        pendingSaveIsGraph = false;
         storeRevision = message.revision();
         ProductionLine latest = readLine(message.line());
         if (latest != null) {
@@ -295,7 +312,7 @@ public final class LineClientState {
                 machineEditing = false;
                 machineDeleteConfirm = false;
                 recipePickActive = false;
-            } else {
+            } else if (!wasGraphSave) {
                 editing = false;
                 deleteConfirm = false;
             }
@@ -326,6 +343,11 @@ public final class LineClientState {
                 return;
             }
             removeLine(id);
+            if (id.equals(activeEditLockLineId)) {
+                activeEditLockLineId = null;
+                activeEditLockSelf = false;
+                editLockMessageKey = "";
+            }
             setStatus(LineMessages.DELETED, false);
             return;
         }
@@ -349,6 +371,8 @@ public final class LineClientState {
         capturePending = false;
         captureLineId = null;
         if (!message.success()) {
+            pendingNewMachineX = 0;
+            pendingNewMachineY = 0;
             setStatus(message.messageKey(), true);
             return;
         }
@@ -372,9 +396,15 @@ public final class LineClientState {
     }
 
     public void beginCapture() {
+        beginCaptureAt(0, 0);
+    }
+
+    public void beginCaptureAt(int canvasX, int canvasY) {
         if (!clientSide || !hasSelection() || editing || machineEditing || isBusy() || isCapturing()) return;
         ProductionLine line = selectedLine().orElse(null);
         if (line == null) return;
+        pendingNewMachineX = canvasX;
+        pendingNewMachineY = canvasY;
         capturePending = true;
         captureStartedAt = System.currentTimeMillis();
         captureLineId = line.id();
@@ -387,6 +417,8 @@ public final class LineClientState {
         if (capturePending) LineNetwork.cancelCapture();
         capturePending = false;
         captureLineId = null;
+        pendingNewMachineX = 0;
+        pendingNewMachineY = 0;
     }
 
     public boolean isCapturing() {
@@ -504,6 +536,7 @@ public final class LineClientState {
         int requestId = nextRequestId++;
         pendingSaveRequestId = requestId;
         pendingSaveIsMachine = false;
+        pendingSaveIsGraph = false;
         setStatus(LineMessages.SAVING, false);
         LineNetwork.saveLine(draft, editingNew ? 0L : base.revision(), requestId);
     }
@@ -543,6 +576,8 @@ public final class LineClientState {
         machineKey = machine.machineKey();
         machineName = machine.machineName();
         machineRecipeMapId = machine.recipeMapId();
+        machineCanvasX = machine.canvasX();
+        machineCanvasY = machine.canvasY();
         machineCreatedAt = machine.createdAt();
         machineRevision = machine.revision();
         RecipeCard recipe = machine.recipe();
@@ -572,6 +607,10 @@ public final class LineClientState {
         machineKey = candidate.machineKey();
         machineName = candidate.machineName();
         machineRecipeMapId = candidate.recipeMapId();
+        machineCanvasX = pendingNewMachineX;
+        machineCanvasY = pendingNewMachineY;
+        pendingNewMachineX = 0;
+        pendingNewMachineY = 0;
         machineCreatedAt = System.currentTimeMillis();
         machineRevision = 1L;
         machineRecipeName = "";
@@ -844,7 +883,16 @@ public final class LineClientState {
             line.machines()
                 .size() + 1);
         if (machineNew) {
-            entry = MachineEntry.create(machineHost, machineKey, machineName, machineRecipeMapId, card, energy, now);
+            entry = MachineEntry.create(
+                machineHost,
+                machineKey,
+                machineName,
+                machineRecipeMapId,
+                card,
+                energy,
+                machineCanvasX,
+                machineCanvasY,
+                now);
             machines.addAll(line.machines());
             machines.add(entry);
         } else {
@@ -884,10 +932,33 @@ public final class LineClientState {
         submitMachineSave(updated, line.revision());
     }
 
+    public void saveGraph(List<MachineEntry> machines, List<MachineLink> links) {
+        if (!clientSide || pendingSaveRequestId != -1) return;
+        ProductionLine line = selectedLine().orElse(null);
+        if (line == null) return;
+        long now = System.currentTimeMillis();
+        ProductionLine updated = new ProductionLine(
+            line.id(),
+            line.name(),
+            line.description(),
+            machines,
+            links,
+            line.createdAt(),
+            now,
+            line.revision() + 1L);
+        int requestId = nextRequestId++;
+        pendingSaveRequestId = requestId;
+        pendingSaveIsMachine = false;
+        pendingSaveIsGraph = true;
+        setStatus(LineMessages.SAVING, false);
+        LineNetwork.saveLine(updated, line.revision(), requestId);
+    }
+
     private void submitMachineSave(ProductionLine updated, long targetRevision) {
         int requestId = nextRequestId++;
         pendingSaveRequestId = requestId;
         pendingSaveIsMachine = true;
+        pendingSaveIsGraph = false;
         setStatus(LineMessages.SAVING, false);
         LineNetwork.saveLine(updated, targetRevision, requestId);
     }
@@ -910,6 +981,10 @@ public final class LineClientState {
         String selected = line.id()
             .equals(selectedLineId) ? "> " : "";
         return selected + name + " (" + line.machineCount() + ")";
+    }
+
+    public UUID selectedLineIdForUi() {
+        return selectedLineId;
     }
 
     public boolean hasSelection() {

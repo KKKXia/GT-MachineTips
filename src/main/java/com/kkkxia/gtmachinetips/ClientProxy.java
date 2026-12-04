@@ -2,6 +2,7 @@ package com.kkkxia.gtmachinetips;
 
 import net.minecraftforge.common.MinecraftForge;
 
+import com.cleanroommc.modularui.screen.ModularPanel;
 import com.kkkxia.gtmachinetips.client.nei.NeiNotebookIntegration;
 import com.kkkxia.gtmachinetips.line.network.BeginCaptureResultMessage;
 import com.kkkxia.gtmachinetips.line.network.CaptureResultMessage;
@@ -12,6 +13,7 @@ import com.kkkxia.gtmachinetips.line.network.LineEditLockStateMessage;
 import com.kkkxia.gtmachinetips.line.network.LinesSnapshotMessage;
 import com.kkkxia.gtmachinetips.line.network.SaveLineResultMessage;
 import com.kkkxia.gtmachinetips.notebook.LineClientState;
+import com.kkkxia.gtmachinetips.notebook.ui.NotebookPanel;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
@@ -69,5 +71,10 @@ public class ClientProxy extends CommonProxy {
     @Override
     public boolean openRecipePool(String recipeMapId) {
         return NeiNotebookIntegration.openRecipePool(recipeMapId);
+    }
+
+    @Override
+    public ModularPanel buildNotebookPanel(LineClientState state) {
+        return new NotebookPanel(state).build();
     }
 }

@@ -3,6 +3,7 @@ package com.kkkxia.gtmachinetips;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
+import com.cleanroommc.modularui.screen.ModularPanel;
 import com.kkkxia.gtmachinetips.cover.CoverMachineTips;
 import com.kkkxia.gtmachinetips.cover.ItemMachineTipsCover;
 import com.kkkxia.gtmachinetips.cover.MachineTipsCoverIconContainer;
@@ -16,6 +17,7 @@ import com.kkkxia.gtmachinetips.line.network.LineNetwork;
 import com.kkkxia.gtmachinetips.line.network.LineServerTickHandler;
 import com.kkkxia.gtmachinetips.line.network.LinesSnapshotMessage;
 import com.kkkxia.gtmachinetips.line.network.SaveLineResultMessage;
+import com.kkkxia.gtmachinetips.notebook.LineClientState;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
@@ -77,5 +79,9 @@ public class CommonProxy {
 
     public boolean openRecipePool(String recipeMapId) {
         return false;
+    }
+
+    public ModularPanel buildNotebookPanel(LineClientState state) {
+        return ModularPanel.defaultPanel("engineering_notebook", 540, 340);
     }
 }

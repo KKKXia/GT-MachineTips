@@ -14,10 +14,10 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.kkkxia.gtmachinetips.GTMachineTips;
 import com.kkkxia.gtmachinetips.line.network.LineMessages;
 import com.kkkxia.gtmachinetips.line.network.LineServerActions;
 import com.kkkxia.gtmachinetips.notebook.LineClientState;
-import com.kkkxia.gtmachinetips.notebook.ui.NotebookPanel;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.relauncher.Side;
@@ -68,9 +68,9 @@ public class EngineeringNotebookItem extends Item implements IGuiHolder<PlayerIn
         if (FMLCommonHandler.instance()
             .getEffectiveSide()
             .isClient()) {
-            return new NotebookPanel(LineClientState.get()).build();
+            return GTMachineTips.proxy.buildNotebookPanel(LineClientState.get());
         }
-        return new NotebookPanel(LineClientState.empty()).build();
+        return GTMachineTips.proxy.buildNotebookPanel(LineClientState.empty());
     }
 
     @Override

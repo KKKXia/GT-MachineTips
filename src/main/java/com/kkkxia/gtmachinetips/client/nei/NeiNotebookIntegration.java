@@ -4,7 +4,9 @@ import java.util.List;
 import java.util.Map;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.util.StatCollector;
+import net.minecraftforge.client.event.GuiOpenEvent;
 
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.recipe.GtRecipePool;
@@ -33,6 +35,15 @@ public final class NeiNotebookIntegration {
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    @SubscribeEvent
+    public void onGuiOpen(GuiOpenEvent event) {
+        LineClientState state = LineClientState.get();
+        if (!state.isRecipePickActive()) return;
+        GuiScreen gui = event.gui;
+        if (gui == null || gui instanceof GuiRecipe<?>) return;
+        state.cancelRecipePick();
     }
 
     @SubscribeEvent
