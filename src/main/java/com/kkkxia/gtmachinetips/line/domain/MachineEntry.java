@@ -3,15 +3,17 @@ package com.kkkxia.gtmachinetips.line.domain;
 import java.util.Objects;
 import java.util.UUID;
 
+import net.minecraft.item.ItemStack;
+
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One machine host in a production line. Machine name/key are display snapshots; no TileEntity or ItemStack is kept.
- * Canvas coordinates are the node position on the line board.
+ * One machine host in a production line. Machine name/key and the machine icon are display snapshots; no TileEntity is
+ * kept. Canvas coordinates are the node position on the line board.
  */
 public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKey, @Nullable String machineName,
-    @Nullable String recipeMapId, RecipeCard recipe, EnergySupply energy, int canvasX, int canvasY, long createdAt,
-    long updatedAt, long revision) {
+    @Nullable String recipeMapId, @Nullable ItemStack machineIcon, RecipeCard recipe, EnergySupply energy, int canvasX,
+    int canvasY, long createdAt, long updatedAt, long revision) {
 
     public MachineEntry {
         Objects.requireNonNull(id, "");
@@ -19,6 +21,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
         machineKey = Objects.toString(machineKey, "");
         machineName = Objects.toString(machineName, "");
         recipeMapId = Objects.toString(recipeMapId, "");
+        machineIcon = machineIcon == null ? null : machineIcon.copy();
         Objects.requireNonNull(recipe, "");
         Objects.requireNonNull(energy, "");
     }
@@ -35,12 +38,18 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
 
     public static MachineEntry create(MachineHost host, String machineKey, String machineName, String recipeMapId,
         RecipeCard recipe, EnergySupply energy, int canvasX, int canvasY, long now) {
+        return create(host, machineKey, machineName, recipeMapId, recipe, energy, null, canvasX, canvasY, now);
+    }
+
+    public static MachineEntry create(MachineHost host, String machineKey, String machineName, String recipeMapId,
+        RecipeCard recipe, EnergySupply energy, @Nullable ItemStack machineIcon, int canvasX, int canvasY, long now) {
         return new MachineEntry(
             UUID.randomUUID(),
             host,
             machineKey,
             machineName,
             recipeMapId,
+            machineIcon,
             recipe,
             energy,
             canvasX,
@@ -57,6 +66,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
             machineKey,
             machineName,
             recipeMapId,
+            machineIcon,
             newRecipe,
             energy,
             canvasX,
@@ -73,6 +83,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
             machineKey,
             machineName,
             recipeMapId,
+            machineIcon,
             recipe,
             newEnergy,
             canvasX,
@@ -89,6 +100,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
             machineKey,
             machineName,
             recipeMapId,
+            machineIcon,
             recipe,
             energy,
             newCanvasX,
@@ -99,14 +111,15 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
     }
 
     public MachineEntry withContent(MachineHost newHost, String newMachineKey, String newMachineName,
-        String newRecipeMapId, RecipeCard newRecipe, EnergySupply newEnergy, int newCanvasX, int newCanvasY,
-        long newCreatedAt, long newUpdatedAt, long newRevision) {
+        String newRecipeMapId, @Nullable ItemStack newMachineIcon, RecipeCard newRecipe, EnergySupply newEnergy,
+        int newCanvasX, int newCanvasY, long newCreatedAt, long newUpdatedAt, long newRevision) {
         return new MachineEntry(
             id,
             newHost,
             newMachineKey,
             newMachineName,
             newRecipeMapId,
+            newMachineIcon,
             newRecipe,
             newEnergy,
             newCanvasX,
@@ -121,9 +134,15 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
             && machineKey.equals(other.machineKey)
             && machineName.equals(other.machineName)
             && recipeMapId.equals(other.recipeMapId)
+            && sameIcon(machineIcon, other.machineIcon)
             && recipe.equals(other.recipe)
             && energy.equals(other.energy)
             && canvasX == other.canvasX
             && canvasY == other.canvasY;
+    }
+
+    private static boolean sameIcon(@Nullable ItemStack first, @Nullable ItemStack second) {
+        if (first == null || second == null) return first == second;
+        return ItemStack.areItemStacksEqual(first, second);
     }
 }

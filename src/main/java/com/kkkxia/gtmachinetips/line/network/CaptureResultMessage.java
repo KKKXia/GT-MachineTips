@@ -1,5 +1,6 @@
 package com.kkkxia.gtmachinetips.line.network;
 
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
 import com.kkkxia.gtmachinetips.line.domain.MachineCandidate;
@@ -17,6 +18,7 @@ public final class CaptureResultMessage implements IMessage {
     private String machineKey = "";
     private String machineName = "";
     private String recipeMapId = "";
+    private NBTTagCompound machineIcon;
     private int dimension;
     private int x;
     private int y;
@@ -32,6 +34,11 @@ public final class CaptureResultMessage implements IMessage {
             this.machineKey = candidate.machineKey();
             this.machineName = candidate.machineName();
             this.recipeMapId = candidate.recipeMapId();
+            if (candidate.machineIcon() != null) {
+                this.machineIcon = new NBTTagCompound();
+                candidate.machineIcon()
+                    .writeToNBT(this.machineIcon);
+            }
             this.dimension = candidate.host()
                 .dimension();
             this.x = candidate.host()
@@ -57,7 +64,8 @@ public final class CaptureResultMessage implements IMessage {
 
     public MachineCandidate candidate() {
         if (!success) return null;
-        return new MachineCandidate(new MachineHost(dimension, x, y, z), machineKey, machineName, recipeMapId);
+        ItemStack icon = machineIcon == null ? null : ItemStack.loadItemStackFromNBT(machineIcon);
+        return new MachineCandidate(new MachineHost(dimension, x, y, z), machineKey, machineName, recipeMapId, icon);
     }
 
     @Override
@@ -70,6 +78,7 @@ public final class CaptureResultMessage implements IMessage {
             machineKey = tag.getString("machineKey");
             machineName = tag.getString("machineName");
             recipeMapId = tag.getString("recipeMap");
+            machineIcon = tag.hasKey("icon", 10) ? tag.getCompoundTag("icon") : null;
             dimension = tag.getInteger("dim");
             x = tag.getInteger("x");
             y = tag.getInteger("y");
@@ -86,6 +95,7 @@ public final class CaptureResultMessage implements IMessage {
         tag.setString("machineKey", machineKey);
         tag.setString("machineName", machineName);
         tag.setString("recipeMap", recipeMapId);
+        if (machineIcon != null) tag.setTag("icon", machineIcon);
         tag.setInteger("dim", dimension);
         tag.setInteger("x", x);
         tag.setInteger("y", y);

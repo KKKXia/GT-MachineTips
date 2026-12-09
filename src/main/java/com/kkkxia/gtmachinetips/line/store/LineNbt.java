@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.common.util.Constants;
@@ -15,6 +16,7 @@ import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.MachineLink;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
+import com.kkkxia.gtmachinetips.line.domain.RecipeProduct;
 import com.kkkxia.gtmachinetips.line.domain.VoltageTier;
 
 /** NBT codec: malformed machines are skipped individually; malformed line identity is rejected. */
@@ -131,6 +133,12 @@ public final class LineNbt {
         tag.setString("machineKey", machine.machineKey());
         tag.setString("machineName", machine.machineName());
         tag.setString("recipeMap", machine.recipeMapId());
+        if (machine.machineIcon() != null) {
+            NBTTagCompound iconTag = new NBTTagCompound();
+            machine.machineIcon()
+                .writeToNBT(iconTag);
+            tag.setTag("machineIcon", iconTag);
+        }
         tag.setInteger("canvasX", machine.canvasX());
         tag.setInteger("canvasY", machine.canvasY());
         tag.setLong("created", machine.createdAt());
@@ -148,6 +156,9 @@ public final class LineNbt {
             tag.getInteger("x"),
             tag.getInteger("y"),
             tag.getInteger("z"));
+        ItemStack machineIcon = tag.hasKey("machineIcon", 10)
+            ? ItemStack.loadItemStackFromNBT(tag.getCompoundTag("machineIcon"))
+            : null;
         RecipeCard recipe = readRecipe(tag.getCompoundTag("recipe"));
         EnergySupply energy = readEnergy(tag.getCompoundTag("energy"));
         int canvasX = tag.hasKey("canvasX") ? tag.getInteger("canvasX") : defaultCanvasX(index);
@@ -158,6 +169,7 @@ public final class LineNbt {
             tag.getString("machineKey"),
             tag.getString("machineName"),
             tag.getString("recipeMap"),
+            machineIcon,
             recipe,
             energy,
             canvasX,
@@ -215,6 +227,12 @@ public final class LineNbt {
             recipe.minVoltageTier()
                 .name());
         tag.setString("note", recipe.note());
+        tag.setTag("inputs", writeProducts(recipe.inputs()));
+        tag.setTag("outputs", writeProducts(recipe.outputs()));
+        tag.setInteger("primary", recipe.primaryProductIndex());
+        tag.setInteger("secondary", recipe.secondaryProductIndex());
+        tag.setString("neiHandler", recipe.neiHandlerId());
+        tag.setInteger("neiIndex", recipe.neiRecipeIndex());
         return tag;
     }
 
@@ -228,7 +246,32 @@ public final class LineNbt {
             tag.getLong("rawEut"),
             tag.getInteger("duration"),
             tier,
-            tag.getString("note"));
+            tag.getString("note"),
+            readProducts(tag.getTagList("inputs", Constants.NBT.TAG_COMPOUND)),
+            readProducts(tag.getTagList("outputs", Constants.NBT.TAG_COMPOUND)),
+            tag.hasKey("primary") ? tag.getInteger("primary") : -1,
+            tag.hasKey("secondary") ? tag.getInteger("secondary") : -1,
+            tag.getString("neiHandler"),
+            tag.hasKey("neiIndex") ? tag.getInteger("neiIndex") : -1);
+    }
+
+    private static NBTTagList writeProducts(List<RecipeProduct> products) {
+        NBTTagList list = new NBTTagList();
+        for (RecipeProduct product : products) {
+            if (product != null) {
+                list.appendTag(product.writeToNbt());
+            }
+        }
+        return list;
+    }
+
+    private static List<RecipeProduct> readProducts(NBTTagList list) {
+        List<RecipeProduct> result = new ArrayList<>();
+        for (int i = 0; i < list.tagCount(); i++) {
+            RecipeProduct product = RecipeProduct.readFromNbt(list.getCompoundTagAt(i));
+            if (product != null) result.add(product);
+        }
+        return List.copyOf(result);
     }
 
     private static NBTTagCompound writeEnergy(EnergySupply energy) {

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
@@ -25,6 +26,7 @@ import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.MachineLink;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
+import com.kkkxia.gtmachinetips.line.domain.RecipeProduct;
 import com.kkkxia.gtmachinetips.line.domain.VoltageTier;
 import com.kkkxia.gtmachinetips.line.network.BeginCaptureResultMessage;
 import com.kkkxia.gtmachinetips.line.network.CaptureResultMessage;
@@ -82,6 +84,13 @@ public final class LineClientState {
     private String machineKey = "";
     private String machineName = "";
     private String machineRecipeMapId = "";
+    private ItemStack machineIcon;
+    private List<RecipeProduct> machineRecipeInputs = List.of();
+    private List<RecipeProduct> machineRecipeOutputs = List.of();
+    private int machinePrimaryProductIndex = -1;
+    private int machineSecondaryProductIndex = -1;
+    private String machineNeiHandlerId = "";
+    private int machineNeiRecipeIndex = -1;
     private int machineCanvasX;
     private int machineCanvasY;
     private int pendingNewMachineX;
@@ -576,6 +585,21 @@ public final class LineClientState {
         machineKey = machine.machineKey();
         machineName = machine.machineName();
         machineRecipeMapId = machine.recipeMapId();
+        machineIcon = machine.machineIcon() == null ? null
+            : machine.machineIcon()
+                .copy();
+        machineRecipeInputs = machine.recipe()
+            .inputs();
+        machineRecipeOutputs = machine.recipe()
+            .outputs();
+        machinePrimaryProductIndex = machine.recipe()
+            .primaryProductIndex();
+        machineSecondaryProductIndex = machine.recipe()
+            .secondaryProductIndex();
+        machineNeiHandlerId = machine.recipe()
+            .neiHandlerId();
+        machineNeiRecipeIndex = machine.recipe()
+            .neiRecipeIndex();
         machineCanvasX = machine.canvasX();
         machineCanvasY = machine.canvasY();
         machineCreatedAt = machine.createdAt();
@@ -607,6 +631,9 @@ public final class LineClientState {
         machineKey = candidate.machineKey();
         machineName = candidate.machineName();
         machineRecipeMapId = candidate.recipeMapId();
+        machineIcon = candidate.machineIcon() == null ? null
+            : candidate.machineIcon()
+                .copy();
         machineCanvasX = pendingNewMachineX;
         machineCanvasY = pendingNewMachineY;
         pendingNewMachineX = 0;
@@ -617,6 +644,12 @@ public final class LineClientState {
         machineRawEutText = "";
         machineDurationText = "";
         machineRecipeTier = VoltageTier.ULV;
+        machineRecipeInputs = List.of();
+        machineRecipeOutputs = List.of();
+        machinePrimaryProductIndex = -1;
+        machineSecondaryProductIndex = -1;
+        machineNeiHandlerId = "";
+        machineNeiRecipeIndex = -1;
         machineRecipeTierManual = false;
         machineRecipeNote = "";
         machineVoltageText = "";
@@ -701,6 +734,96 @@ public final class LineClientState {
             "gui.gtmachinetips.machine.recipe_pool",
             machineRecipeMapId.isEmpty() ? StatCollector.translateToLocal("gui.gtmachinetips.machine.recipe_pool_none")
                 : machineRecipeMapId);
+    }
+
+    public List<RecipeProduct> machineRecipeInputs() {
+        return machineRecipeInputs;
+    }
+
+    public List<RecipeProduct> machineRecipeOutputs() {
+        return machineRecipeOutputs;
+    }
+
+    public int machinePrimaryProductIndex() {
+        return machinePrimaryProductIndex;
+    }
+
+    public int machineSecondaryProductIndex() {
+        return machineSecondaryProductIndex;
+    }
+
+    public String machinePrimaryProductLabel() {
+        return productLabel(machinePrimaryProductIndex);
+    }
+
+    public String machineSecondaryProductLabel() {
+        return productLabel(machineSecondaryProductIndex);
+    }
+
+    public void cycleMachinePrimaryProduct() {
+        if (machineRecipeOutputs.isEmpty()) return;
+        int next = (machinePrimaryProductIndex + 1) % machineRecipeOutputs.size();
+        machinePrimaryProductIndex = next;
+        if (machineSecondaryProductIndex == next) machineSecondaryProductIndex = -1;
+    }
+
+    public void cycleMachineSecondaryProduct() {
+        if (machineRecipeOutputs.isEmpty()) return;
+        int next = (machineSecondaryProductIndex + 1) % machineRecipeOutputs.size();
+        machineSecondaryProductIndex = next;
+        if (machinePrimaryProductIndex == next) machinePrimaryProductIndex = -1;
+    }
+
+    private String productLabel(int index) {
+        if (index < 0 || index >= machineRecipeOutputs.size()) {
+            return StatCollector.translateToLocal("gui.gtmachinetips.notebook.product_none");
+        }
+        return machineRecipeOutputs.get(index)
+            .displayName();
+    }
+
+    /** Selects a hovered recipe output directly from the canvas. */
+    public boolean selectRecipeProduct(UUID machineId, int outputIndex, boolean secondary) {
+        if (!clientSide || isBusy() || machineId == null) return false;
+        ProductionLine line = selectedLine().orElse(null);
+        if (line == null) return false;
+        MachineEntry machine = findMachine(line, machineId);
+        if (machine == null) return false;
+        RecipeCard card = machine.recipe();
+        if (outputIndex < 0 || outputIndex >= card.outputs()
+            .size()) {
+            return false;
+        }
+        int primary = card.primaryProductIndex();
+        int secondaryIndex = card.secondaryProductIndex();
+        if (secondary) {
+            if (secondaryIndex == outputIndex) {
+                secondaryIndex = -1;
+            } else {
+                secondaryIndex = outputIndex;
+                if (primary == outputIndex) primary = -1;
+            }
+        } else {
+            if (primary == outputIndex) {
+                primary = -1;
+            } else {
+                primary = outputIndex;
+                if (secondaryIndex == outputIndex) secondaryIndex = -1;
+            }
+        }
+        long now = System.currentTimeMillis();
+        RecipeCard updatedCard = card.withSelection(primary, secondaryIndex);
+        List<MachineEntry> machines = new ArrayList<>(line.machines());
+        for (int i = 0; i < machines.size(); i++) {
+            if (machines.get(i)
+                .id()
+                .equals(machineId)) {
+                machines.set(i, machine.withRecipe(updatedCard, now));
+                break;
+            }
+        }
+        saveGraph(machines, line.links());
+        return true;
     }
 
     public String machineRecipeTierLabel() {
@@ -796,6 +919,12 @@ public final class LineClientState {
         machineRecipeTier = card.minVoltageTier();
         machineRecipeTierManual = true;
         machineRecipeNote = card.note();
+        machineRecipeInputs = card.inputs();
+        machineRecipeOutputs = card.outputs();
+        machinePrimaryProductIndex = card.primaryProductIndex();
+        machineSecondaryProductIndex = card.secondaryProductIndex();
+        machineNeiHandlerId = card.neiHandlerId();
+        machineNeiRecipeIndex = card.neiRecipeIndex();
         recipePickActive = false;
         recipePickMapId = "";
         setStatus(LineMessages.RECIPE_ADDED, false);
@@ -861,7 +990,18 @@ public final class LineClientState {
             return;
         }
         VoltageTier tier = currentRecipeTier();
-        RecipeCard card = new RecipeCard(recipeName, rawEut, duration, tier, note);
+        RecipeCard card = new RecipeCard(
+            recipeName,
+            rawEut,
+            duration,
+            tier,
+            note,
+            machineRecipeInputs,
+            machineRecipeOutputs,
+            machinePrimaryProductIndex,
+            machineSecondaryProductIndex,
+            machineNeiHandlerId,
+            machineNeiRecipeIndex);
 
         Long voltage = parseLong(machineVoltageText);
         Double amperage = parseDouble(machineAmperageText);
@@ -890,6 +1030,7 @@ public final class LineClientState {
                 machineRecipeMapId,
                 card,
                 energy,
+                machineIcon,
                 machineCanvasX,
                 machineCanvasY,
                 now);
@@ -907,6 +1048,7 @@ public final class LineClientState {
                 machineKey,
                 machineName,
                 machineRecipeMapId,
+                machineIcon,
                 card,
                 energy,
                 existing.canvasX(),

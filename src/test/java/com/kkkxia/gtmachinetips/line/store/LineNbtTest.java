@@ -13,12 +13,47 @@ import net.minecraftforge.common.util.Constants;
 import org.junit.Test;
 
 import com.kkkxia.gtmachinetips.line.TestLines;
+import com.kkkxia.gtmachinetips.line.domain.EnergySupply;
 import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.MachineLink;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
+import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
+import com.kkkxia.gtmachinetips.line.domain.VoltageTier;
 
 public class LineNbtTest {
+
+    @Test
+    public void roundTripsNeiRecipeIdentity() {
+        RecipeCard card = new RecipeCard(
+            "Nei recipe",
+            32L,
+            20,
+            VoltageTier.LV,
+            "",
+            List.of(),
+            List.of(),
+            -1,
+            -1,
+            "gregtech.nei.GTNEIDefaultHandler@test",
+            7);
+        MachineEntry machine = MachineEntry.create(
+            new MachineHost(0, 1, 64, 1),
+            "gt.machine",
+            "Machine",
+            "gt.recipe.test",
+            card,
+            new EnergySupply(32L, 1.0D),
+            1L);
+        ProductionLine line = TestLines.line("NEI", machine);
+
+        ProductionLine decoded = LineNbt.readLine(LineNbt.writeLine(line), message -> {});
+        RecipeCard result = decoded.machines()
+            .get(0)
+            .recipe();
+        assertEquals("gregtech.nei.GTNEIDefaultHandler@test", result.neiHandlerId());
+        assertEquals(7, result.neiRecipeIndex());
+    }
 
     @Test
     public void roundTripsLineAndMachines() {

@@ -10,6 +10,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
+import com.kkkxia.gtmachinetips.line.domain.RecipeProduct;
 import com.kkkxia.gtmachinetips.line.domain.VoltageTier;
 
 /** Transport snapshot of a GT/NEI recipe; never keeps handler or GTRecipe references. */
@@ -36,8 +37,35 @@ public record RecipeCandidate(String displayName, String recipeMapId, String han
         if (displayName.isEmpty() || rawEut < 0L || durationTicks < 1) {
             return Optional.empty();
         }
-        return Optional
-            .of(new RecipeCard(truncate(displayName, 80), rawEut, durationTicks, minVoltageTier, buildNote()));
+        List<RecipeProduct> inputs = products(itemInputs, fluidInputs);
+        List<RecipeProduct> outputs = products(itemOutputs, fluidOutputs);
+        int primary = outputs.isEmpty() ? -1 : 0;
+        return Optional.of(
+            new RecipeCard(
+                truncate(displayName, 80),
+                rawEut,
+                durationTicks,
+                minVoltageTier,
+                buildNote(),
+                inputs,
+                outputs,
+                primary,
+                -1,
+                handlerId,
+                recipeIndex));
+    }
+
+    private static List<RecipeProduct> products(List<ItemStack> items, List<FluidStack> fluids) {
+        List<RecipeProduct> result = new ArrayList<>();
+        for (ItemStack stack : items) {
+            if (stack != null) result.add(RecipeProduct.of(stack));
+            if (result.size() >= 12) return List.copyOf(result);
+        }
+        for (FluidStack stack : fluids) {
+            if (stack != null) result.add(RecipeProduct.of(stack));
+            if (result.size() >= 12) return List.copyOf(result);
+        }
+        return List.copyOf(result);
     }
 
     /** Stable identity across NEI categories; NBT is intentionally ignored. */

@@ -15,6 +15,13 @@ import com.kkkxia.gtmachinetips.line.domain.VoltageTier;
 public class RecipeCandidateTest {
 
     @Test
+    public void clampsProductSelectionWithoutProducts() {
+        RecipeCard card = new RecipeCard("test", 32L, 20, VoltageTier.LV, "", List.of(), List.of(), 4, 9);
+        assertEquals(-1, card.primaryProductIndex());
+        assertEquals(-1, card.secondaryProductIndex());
+    }
+
+    @Test
     public void convertsGtCandidateToRecipeCard() {
         RecipeCandidate candidate = candidate("铂粉离心", "gt.recipe.centrifuge", 480L, 60, 1, VoltageTier.HV);
 
@@ -25,6 +32,8 @@ public class RecipeCandidateTest {
         assertEquals(480L, card.rawEut());
         assertEquals(60, card.durationTicks());
         assertEquals(VoltageTier.HV, card.minVoltageTier());
+        assertEquals("", card.neiHandlerId());
+        assertEquals(0, card.neiRecipeIndex());
         assertTrue(
             card.note()
                 .contains("gt.recipe.centrifuge"));

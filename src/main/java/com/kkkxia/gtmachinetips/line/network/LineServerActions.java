@@ -273,11 +273,19 @@ public final class LineServerActions {
         if (recipeMapId.isEmpty()) {
             sendChat(player, LineMessages.CAPTURE_NO_RECIPE_MAP);
         }
+        ItemStack machineIcon = null;
+        try {
+            ItemStack icon = metaTile.getStackForm(1);
+            if (icon != null) machineIcon = icon.copy();
+        } catch (RuntimeException ignored) {
+            // Some custom MTEs do not expose an item form.
+        }
         MachineCandidate candidate = new MachineCandidate(
             host,
             truncate(metaTile.getMetaName(), LineValidation.MAX_MACHINE_KEY),
             truncate(machineName, LineValidation.MAX_MACHINE_NAME),
-            truncate(recipeMapId, LineValidation.MAX_RECIPE_MAP_ID));
+            truncate(recipeMapId, LineValidation.MAX_RECIPE_MAP_ID),
+            machineIcon);
         LineNetwork.sendCaptureResult(
             player,
             new CaptureResultMessage(

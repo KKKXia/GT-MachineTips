@@ -35,7 +35,7 @@ public final class MachineEditorOverlay {
 
         Flow card = Flow.column()
             .width(350)
-            .height(252)
+            .height(294)
             .padding(10)
             .childPadding(3)
             .background(
@@ -103,6 +103,18 @@ public final class MachineEditorOverlay {
                 .height(18)
                 .textAlign(Alignment.CenterRight));
         card.child(tierRow);
+        card.child(
+            productRow(
+                state,
+                "gui.gtmachinetips.notebook.product_primary",
+                state::machinePrimaryProductLabel,
+                state::cycleMachinePrimaryProduct));
+        card.child(
+            productRow(
+                state,
+                "gui.gtmachinetips.notebook.product_secondary",
+                state::machineSecondaryProductLabel,
+                state::cycleMachineSecondaryProduct));
 
         card.child(
             new TextWidget<>(
@@ -166,7 +178,7 @@ public final class MachineEditorOverlay {
 
         Flow frame = Flow.column()
             .width(352)
-            .height(254)
+            .height(296)
             .padding(1)
             .background(
                 new Rectangle().color(NotebookDraw.BORDER)
@@ -187,6 +199,36 @@ public final class MachineEditorOverlay {
             .scale(0.58f)
             .width(width)
             .height(16);
+    }
+
+    private static Flow productRow(LineClientState state, String key, java.util.function.Supplier<String> getter,
+        Runnable action) {
+        Flow row = Flow.row()
+            .widthRel(1f)
+            .height(18)
+            .childPadding(4);
+        row.child(label(key, 50));
+        ButtonWidget<?> button = new ButtonWidget<>();
+        button.height(16)
+            .expanded()
+            .background(
+                new Rectangle().color(NotebookDraw.SURFACE_ALT)
+                    .cornerRadius(3));
+        button.child(
+            new TextWidget<>(IKey.dynamic(() -> NotebookDraw.trim(getter.get(), 260, 0.56f))).color(NotebookDraw.TEXT)
+                .scale(0.56f)
+                .textAlign(Alignment.CenterLeft)
+                .full());
+        button.onMousePressed(mouseButton -> {
+            if (mouseButton != 0) return false;
+            action.run();
+            return true;
+        });
+        button.setEnabledIf(
+            w -> !state.machineRecipeOutputs()
+                .isEmpty());
+        row.child(button);
+        return row;
     }
 
     private static Flow fieldRow(String key, java.util.function.Supplier<String> getter,
