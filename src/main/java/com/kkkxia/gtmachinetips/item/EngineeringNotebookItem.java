@@ -1,10 +1,13 @@
 package com.kkkxia.gtmachinetips.item;
 
+import java.util.List;
+
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 
 import com.cleanroommc.modularui.api.IGuiHolder;
@@ -33,6 +36,11 @@ public class EngineeringNotebookItem extends Item implements IGuiHolder<PlayerIn
         setTextureName("gtmachinetips:machine_tips_terminal");
         setCreativeTab(CreativeTabs.tabTools);
         setMaxStackSize(1);
+    }
+
+    @Override
+    public void addInformation(ItemStack itemStack, EntityPlayer player, List<String> tooltips, boolean advanced) {
+        tooltips.add(StatCollector.translateToLocal("tooltips.gtmachinetips.engineeringNotebook.tooltips1"));
     }
 
     @Override

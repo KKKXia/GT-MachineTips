@@ -112,3 +112,6 @@ gtmachinetips.msg.recipe.note_too_long=配方备注过长。
 gtmachinetips.msg.energy.voltage_invalid=电压无效。
 gtmachinetips.msg.energy.amperage_invalid=电流无效。
 gtmachinetips.msg.machine.not_found=这台机器已不存在。
+
+// tooltips
+tooltips.gtmachinetips.engineeringNotebook.tooltips1=右键打开产线笔记界面

@@ -112,3 +112,6 @@ gtmachinetips.msg.recipe.note_too_long=Recipe note is too long.
 gtmachinetips.msg.energy.voltage_invalid=Voltage is invalid.
 gtmachinetips.msg.energy.amperage_invalid=Amperage is invalid.
 gtmachinetips.msg.machine.not_found=This machine no longer exists.
+
+// tooltips
+tooltips.gtmachinetips.engineeringNotebook.tooltips1=Right click to open the production line note interface

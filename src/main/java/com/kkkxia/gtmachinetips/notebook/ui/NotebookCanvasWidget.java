@@ -976,11 +976,11 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
 
     private record HoverSlot(int index, int x, int y, int size) {}
 
-    private void toggleRecipePanel (UUID machineId) {
+    private void toggleRecipePanel(UUID machineId) {
         if (machineId == null) return;
         if (machineId.equals(recipeMachineId)) {
             closeRecipeHover();
-        }else {
+        } else {
             recipeMachineId = machineId;
             hoverMachineId = machineId;
         }
