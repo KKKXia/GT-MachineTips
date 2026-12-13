@@ -14,7 +14,9 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
     modid = GTMachineTips.MODID,
     version = Tags.VERSION,
     name = "GT-MachineTips",
-    dependencies = "required-after:gregtech;required-after:modularui2;after:appliedenergistics2",
+    dependencies = "required-after:gregtech;" + "required-after:modularui2;"
+        + "after:appliedenergistics2;"
+        + "required-after:NotEnoughItems",
     acceptedMinecraftVersions = "[1.7.10]")
 public class GTMachineTips {
 
