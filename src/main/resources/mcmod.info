@@ -3,7 +3,7 @@
 	"modList": [{
 		"modid": "${modId}",
 		"name": "${modName}",
-		"description": "This is a mod used to publish small tips for GT machines.",
+		"description": "An in-world engineering notebook for GTNH: record production lines, machines, recipes, products and links.",
 		"version": "${modVersion}",
 		"mcversion": "${minecraftVersion}",
 		"url": "https://github.com/KKKXia/GT-MachineTips",
@@ -13,9 +13,9 @@
 		"logoFile": "",
 		"screenshots": [],
 		"parent": "",
-		"requiredMods": ["appliedenergistics2", "gregtech"],
+		"requiredMods": ["gregtech", "modularui2", "NotEnoughItems"],
 		"dependencies": [],
 		"dependants": [],
-		"useDependencyInformation": false
+		"useDependencyInformation": true
 	}]
 }
