@@ -3,7 +3,7 @@
 	"modList": [{
 		"modid": "${modId}",
 		"name": "${modName}",
-		"description": "An in-world engineering notebook for GTNH: record production lines, machines, AE networks and tasks.",
+		"description": "An in-world engineering notebook for GTNH: record production lines, machines, recipes, products and links.",
 		"version": "${modVersion}",
 		"mcversion": "${minecraftVersion}",
 		"url": "https://github.com/KKKXia/GT-MachineTips",
@@ -14,8 +14,8 @@
 		"screenshots": [],
 		"parent": "",
 		"requiredMods": ["gregtech", "modularui2", "NotEnoughItems"],
-		"dependencies": ["appliedenergistics2"],
+		"dependencies": [],
 		"dependants": [],
-		"useDependencyInformation": false
+		"useDependencyInformation": true
 	}]
 }
