@@ -5,6 +5,9 @@ import java.util.List;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.domain.RecipeProduct;
 
@@ -22,6 +25,8 @@ import gregtech.nei.GTNEIDefaultHandler;
 /** Native NEI recipe widget embedded in the notebook canvas. */
 @SideOnly(Side.CLIENT)
 public final class NotebookNeiRecipeWidget extends RecipeWidget {
+
+    private static final Logger LOG = LogManager.getLogger("gtmachinetips");
 
     private NotebookNeiRecipeWidget(RecipeHandlerRef ref) {
         super(ref);
@@ -59,7 +64,8 @@ public final class NotebookNeiRecipeWidget extends RecipeWidget {
             if (fallback == null) return null;
             int found = matchRecipe(fallback, card);
             return build(fallback, found);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            LOG.debug("Native NEI recipe lookup failed for {}", recipeMapId, e);
             return null;
         }
     }

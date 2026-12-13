@@ -12,7 +12,9 @@ import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.recipe.GtRecipePool;
 import com.kkkxia.gtmachinetips.line.recipe.RecipeCandidate;
 import com.kkkxia.gtmachinetips.notebook.LineClientState;
+import com.kkkxia.gtmachinetips.notebook.ui.NotebookCanvasWidget;
 
+import codechicken.nei.event.NEIRegisterHandlerInfosEvent;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiOverlayButton;
 import codechicken.nei.recipe.GuiRecipe;
@@ -35,6 +37,11 @@ public final class NeiNotebookIntegration {
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    @SubscribeEvent
+    public void onHandlerInfos(NEIRegisterHandlerInfosEvent event) {
+        NotebookCanvasWidget.invalidateNativeRecipeCache();
     }
 
     @SubscribeEvent

@@ -9,6 +9,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.lwjgl.opengl.GL11;
 
@@ -33,6 +35,10 @@ import cpw.mods.fml.relauncher.SideOnly;
 /** Infinite production-line canvas with manual pan/zoom and node hit testing. */
 @SideOnly(Side.CLIENT)
 public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implements Interactable {
+
+    private static final Logger LOG = LogManager.getLogger("gtmachinetips");
+    private static final long NEI_RETRY_COOLDOWN_MS = 5_000L;
+    private static volatile int neiReloadGeneration;
 
     private static final int NODE_W = 120;
     private static final int NODE_H = 56;
@@ -81,6 +87,9 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
     private float recipeScale = 1f;
     private NotebookNeiRecipeWidget recipeWidget;
     private String recipeWidgetKey = "";
+    private String recipeWidgetFailureKey = "";
+    private long recipeWidgetRetryAt;
+    private int recipeWidgetGeneration = -1;
     private final List<HoverSlot> hoverSlots = new ArrayList<>();
 
     public NotebookCanvasWidget(LineClientState state, NotebookUiState ui) {
@@ -333,7 +342,19 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         hoverSlots.clear();
     }
 
+    public static void invalidateNativeRecipeCache() {
+        neiReloadGeneration++;
+    }
+
     private void ensureRecipeWidget(MachineEntry machine) {
+        if (recipeWidgetGeneration != neiReloadGeneration) {
+            recipeWidgetGeneration = neiReloadGeneration;
+            recipeWidget = null;
+            recipeWidgetKey = "";
+            recipeWidgetFailureKey = "";
+            recipeWidgetRetryAt = 0L;
+        }
+
         RecipeCard card = machine.recipe();
         String key = machine.recipeMapId() + '|'
             + card.neiHandlerId()
@@ -342,9 +363,40 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
             + '|'
             + card.outputs()
                 .hashCode();
-        if (key.equals(recipeWidgetKey)) return;
-        recipeWidgetKey = key;
+        if (key.equals(recipeWidgetKey) && recipeWidget != null) return;
+
+        long now = System.currentTimeMillis();
+        if (key.equals(recipeWidgetFailureKey) && now < recipeWidgetRetryAt) return;
+
+        long started = System.nanoTime();
         recipeWidget = NotebookNeiRecipeWidget.create(machine.recipeMapId(), card);
+        recipeWidgetKey = key;
+        long elapsedMs = (System.nanoTime() - started) / 1_000_000L;
+        if (recipeWidget != null) {
+            recipeWidgetFailureKey = "";
+            recipeWidgetRetryAt = 0L;
+            if (elapsedMs >= 500L) {
+                LOG.info(
+                    "Native NEI recipe lookup took {} ms (map={}, handler={}, index={})",
+                    elapsedMs,
+                    machine.recipeMapId(),
+                    card.neiHandlerId(),
+                    card.neiRecipeIndex());
+            }
+            return;
+        }
+
+        if (!key.equals(recipeWidgetFailureKey)) {
+            LOG.warn(
+                "Native NEI recipe unavailable (map={}, handler={}, index={}, outputs={})",
+                machine.recipeMapId(),
+                card.neiHandlerId(),
+                card.neiRecipeIndex(),
+                card.outputs()
+                    .size());
+            recipeWidgetFailureKey = key;
+        }
+        recipeWidgetRetryAt = now + NEI_RETRY_COOLDOWN_MS;
     }
 
     private void computeHoverPanel(MachineEntry machine, int width, int height) {
