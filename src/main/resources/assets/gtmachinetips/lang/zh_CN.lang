@@ -86,6 +86,14 @@ gui.gtmachinetips.machine.voltage=电压（V）
 gui.gtmachinetips.machine.voltage_tier=电压等级：%s
 gui.gtmachinetips.machine.amperage=电流（A）
 gui.gtmachinetips.machine.supply_summary=%sA × %sV = %s EU/t
+gui.gtmachinetips.machine.overclock_summary=超频 %s 次 → %s EU/t · %st
+gui.gtmachinetips.machine.overclock_insufficient=供电不足（需要至少 %s EU/t）
+gui.gtmachinetips.machine.overclock_invalid=配方或供电输入无效
+gui.gtmachinetips.machine.overclock_unsupported=特殊超频机器，暂不计算
+gui.gtmachinetips.machine.overclock_unknown=未捕获超频档案，请重新捕获
+gui.gtmachinetips.machine.overclock_clipped_voltage=（电压已钳制到额定）
+gui.gtmachinetips.machine.overclock_clipped_amperage=（电流已钳制到额定）
+gui.gtmachinetips.machine.overclock_fractional_amperage=（电流按整数计算）
 gui.gtmachinetips.machine.save=保存
 gui.gtmachinetips.machine.cancel=取消
 gui.gtmachinetips.machine.delete=移除

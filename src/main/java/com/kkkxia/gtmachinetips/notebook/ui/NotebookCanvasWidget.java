@@ -26,6 +26,8 @@ import com.kkkxia.gtmachinetips.line.domain.MachineLink;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.domain.RecipeProduct;
+import com.kkkxia.gtmachinetips.line.overclock.OverclockMath;
+import com.kkkxia.gtmachinetips.line.overclock.OverclockResult;
 import com.kkkxia.gtmachinetips.notebook.LineClientState;
 
 import codechicken.nei.PositionedStack;
@@ -219,12 +221,13 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 .text(NotebookDraw.trim(recipe, textWidth, 0.56f), textX, y + 19, 0.56f, NotebookDraw.MUTED, false);
             String supply = String.format(
                 Locale.ROOT,
-                "%sA × %sV",
+                "%sA × %sV | %s",
                 trimNumber(
                     machine.energy()
                         .amperage()),
                 machine.energy()
-                    .voltage());
+                    .voltage(),
+                overclockShortLabel(OverclockMath.calculate(machine)));
             NotebookDraw.text(NotebookDraw.trim(supply, textWidth, 0.53f), textX, y + h - 11, 0.53f, accent, false);
 
             if (state.isActiveEditLockSelf()) {
@@ -233,6 +236,16 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 NotebookDraw.rect(x + w - 2, mid - 2, 4, 4, NotebookDraw.AMBER);
             }
         }
+    }
+
+    private static String overclockShortLabel(OverclockResult result) {
+        return switch (result.status()) {
+            case OK -> "OC" + result.overclocks();
+            case INSUFFICIENT_POWER -> "!EU";
+            case UNSUPPORTED -> "OC-";
+            case UNKNOWN_PROFILE -> "OC?";
+            case INVALID_RECIPE -> "!R";
+        };
     }
 
     private void drawHostIcon(MachineEntry machine, int x, int y, int size, int accent) {

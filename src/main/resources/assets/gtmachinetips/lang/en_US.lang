@@ -86,6 +86,14 @@ gui.gtmachinetips.machine.voltage=Voltage (V)
 gui.gtmachinetips.machine.voltage_tier=Voltage tier: %s
 gui.gtmachinetips.machine.amperage=Amperage (A)
 gui.gtmachinetips.machine.supply_summary=%sA × %sV = %s EU/t
+gui.gtmachinetips.machine.overclock_summary=Overclock %sx → %s EU/t · %st
+gui.gtmachinetips.machine.overclock_insufficient=Insufficient power (needs at least %s EU/t)
+gui.gtmachinetips.machine.overclock_invalid=Invalid recipe or supply
+gui.gtmachinetips.machine.overclock_unsupported=Special overclock machine; not calculated yet
+gui.gtmachinetips.machine.overclock_unknown=No overclock profile; recapture the machine
+gui.gtmachinetips.machine.overclock_clipped_voltage=(voltage clamped to rating)
+gui.gtmachinetips.machine.overclock_clipped_amperage=(amperage clamped to rating)
+gui.gtmachinetips.machine.overclock_fractional_amperage=(amperage treated as an integer)
 gui.gtmachinetips.machine.save=Save
 gui.gtmachinetips.machine.cancel=Cancel
 gui.gtmachinetips.machine.delete=Remove
