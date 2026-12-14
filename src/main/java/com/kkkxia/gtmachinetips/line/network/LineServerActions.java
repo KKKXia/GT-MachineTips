@@ -20,8 +20,10 @@ import com.kkkxia.gtmachinetips.line.domain.LineValidation;
 import com.kkkxia.gtmachinetips.line.domain.LineValidationException;
 import com.kkkxia.gtmachinetips.line.domain.MachineCandidate;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
+import com.kkkxia.gtmachinetips.line.domain.MachineOverclockProfile;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.lock.LineEditLockManager;
+import com.kkkxia.gtmachinetips.line.overclock.MachineOverclockProfiles;
 import com.kkkxia.gtmachinetips.line.store.LineNbt;
 import com.kkkxia.gtmachinetips.line.store.LineStore;
 
@@ -269,7 +271,8 @@ public final class LineServerActions {
             .isEmpty()) {
             machineName = "GT machine";
         }
-        String recipeMapId = recipeMapId(metaTile);
+        RecipeMap<?> recipeMap = recipeMap(metaTile);
+        String recipeMapId = recipeMap == null ? "" : recipeMap.unlocalizedName;
         if (recipeMapId.isEmpty()) {
             sendChat(player, LineMessages.CAPTURE_NO_RECIPE_MAP);
         }
@@ -280,12 +283,14 @@ public final class LineServerActions {
         } catch (RuntimeException ignored) {
             // Some custom MTEs do not expose an item form.
         }
+        MachineOverclockProfile overclockProfile = MachineOverclockProfiles.capture(metaTile, recipeMap);
         MachineCandidate candidate = new MachineCandidate(
             host,
             truncate(metaTile.getMetaName(), LineValidation.MAX_MACHINE_KEY),
             truncate(machineName, LineValidation.MAX_MACHINE_NAME),
             truncate(recipeMapId, LineValidation.MAX_RECIPE_MAP_ID),
-            machineIcon);
+            machineIcon,
+            overclockProfile);
         LineNetwork.sendCaptureResult(
             player,
             new CaptureResultMessage(
@@ -303,22 +308,17 @@ public final class LineServerActions {
         return value.length() <= maxLength ? value : value.substring(0, maxLength);
     }
 
-    private static String recipeMapId(IMetaTileEntity metaTile) {
-        RecipeMap<?> recipeMap = null;
+    private static RecipeMap<?> recipeMap(IMetaTileEntity metaTile) {
         if (metaTile instanceof RecipeMapWorkable workable) {
-            recipeMap = workable.getRecipeMap();
-            if (recipeMap == null) {
-                for (RecipeMap<?> available : workable.getAvailableRecipeMaps()) {
-                    if (available != null) {
-                        recipeMap = available;
-                        break;
-                    }
-                }
+            RecipeMap<?> recipeMap = workable.getRecipeMap();
+            if (recipeMap != null) return recipeMap;
+            for (RecipeMap<?> available : workable.getAvailableRecipeMaps()) {
+                if (available != null) return available;
             }
         } else if (metaTile instanceof MTEMultiBlockBase multiblock) {
-            recipeMap = multiblock.getRecipeMap();
+            return multiblock.getRecipeMap();
         }
-        return recipeMap == null ? "" : recipeMap.unlocalizedName;
+        return null;
     }
 
     public static boolean hasCaptureSession(EntityPlayerMP player) {

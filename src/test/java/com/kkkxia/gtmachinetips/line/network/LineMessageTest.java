@@ -14,6 +14,7 @@ import org.junit.Test;
 import com.kkkxia.gtmachinetips.line.TestLines;
 import com.kkkxia.gtmachinetips.line.domain.MachineCandidate;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
+import com.kkkxia.gtmachinetips.line.domain.MachineOverclockProfile;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.store.LineNbt;
 
@@ -127,7 +128,9 @@ public class LineMessageTest {
             new MachineHost(7, 12, 64, 30),
             "gt.blockmachines",
             "Centrifuge",
-            "gt.recipe.centrifuge");
+            "gt.recipe.centrifuge",
+            null,
+            MachineOverclockProfile.standardSingle(2, 128L, 1));
         CaptureResultMessage capture = new CaptureResultMessage(true, "", lineId, candidate);
         ByteBuf captureBuffer = Unpooled.buffer();
         capture.toBytes(captureBuffer);
@@ -140,6 +143,7 @@ public class LineMessageTest {
         assertEquals(candidate.machineKey(), decoded.machineKey());
         assertEquals(candidate.machineName(), decoded.machineName());
         assertEquals(candidate.recipeMapId(), decoded.recipeMapId());
+        assertEquals(candidate.overclockProfile(), decoded.overclockProfile());
         captureBuffer.release();
     }
 

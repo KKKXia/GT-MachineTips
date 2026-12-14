@@ -24,6 +24,7 @@ import com.kkkxia.gtmachinetips.line.domain.MachineCandidate;
 import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.MachineLink;
+import com.kkkxia.gtmachinetips.line.domain.MachineOverclockProfile;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.domain.RecipeProduct;
@@ -36,6 +37,8 @@ import com.kkkxia.gtmachinetips.line.network.LineMessages;
 import com.kkkxia.gtmachinetips.line.network.LineNetwork;
 import com.kkkxia.gtmachinetips.line.network.LinesSnapshotMessage;
 import com.kkkxia.gtmachinetips.line.network.SaveLineResultMessage;
+import com.kkkxia.gtmachinetips.line.overclock.OverclockMath;
+import com.kkkxia.gtmachinetips.line.overclock.OverclockResult;
 import com.kkkxia.gtmachinetips.line.store.LineNbt;
 
 import gregtech.api.recipe.RecipeMap;
@@ -85,6 +88,7 @@ public final class LineClientState {
     private String machineName = "";
     private String machineRecipeMapId = "";
     private ItemStack machineIcon;
+    private MachineOverclockProfile machineOverclockProfile = MachineOverclockProfile.unknown();
     private List<RecipeProduct> machineRecipeInputs = List.of();
     private List<RecipeProduct> machineRecipeOutputs = List.of();
     private int machinePrimaryProductIndex = -1;
@@ -588,6 +592,7 @@ public final class LineClientState {
         machineIcon = machine.machineIcon() == null ? null
             : machine.machineIcon()
                 .copy();
+        machineOverclockProfile = machine.overclockProfile();
         machineRecipeInputs = machine.recipe()
             .inputs();
         machineRecipeOutputs = machine.recipe()
@@ -634,6 +639,7 @@ public final class LineClientState {
         machineIcon = candidate.machineIcon() == null ? null
             : candidate.machineIcon()
                 .copy();
+        machineOverclockProfile = candidate.overclockProfile();
         machineCanvasX = pendingNewMachineX;
         machineCanvasY = pendingNewMachineY;
         pendingNewMachineX = 0;
@@ -652,8 +658,12 @@ public final class LineClientState {
         machineNeiRecipeIndex = -1;
         machineRecipeTierManual = false;
         machineRecipeNote = "";
-        machineVoltageText = "";
-        machineAmperageText = "";
+        machineVoltageText = machineOverclockProfile.ratedVoltage() > 0L
+            ? Long.toString(machineOverclockProfile.ratedVoltage())
+            : "";
+        machineAmperageText = machineOverclockProfile.ratedAmperage() > 0
+            ? Integer.toString(machineOverclockProfile.ratedAmperage())
+            : "";
         machineDeleteConfirm = false;
         recipePickActive = false;
     }
@@ -734,6 +744,10 @@ public final class LineClientState {
             "gui.gtmachinetips.machine.recipe_pool",
             machineRecipeMapId.isEmpty() ? StatCollector.translateToLocal("gui.gtmachinetips.machine.recipe_pool_none")
                 : machineRecipeMapId);
+    }
+
+    public MachineOverclockProfile machineOverclockProfile() {
+        return machineOverclockProfile;
     }
 
     public List<RecipeProduct> machineRecipeInputs() {
@@ -884,6 +898,80 @@ public final class LineClientState {
             formatDouble(voltage * amperage));
     }
 
+    public OverclockResult machineOverclockResult() {
+        if (machineOverclockProfile.family() == MachineOverclockProfile.OverclockFamily.UNKNOWN) {
+            return OverclockResult.unknownProfile();
+        }
+        if (machineOverclockProfile.family() == MachineOverclockProfile.OverclockFamily.UNSUPPORTED_SPECIAL) {
+            return OverclockResult.unsupported();
+        }
+        Long voltage = parseLong(machineVoltageText);
+        Double amperage = parseDouble(machineAmperageText);
+        Long rawEut = parseLong(machineRawEutText);
+        Long duration = parseLong(machineDurationText);
+        if (voltage == null || voltage <= 0L
+            || amperage == null
+            || !Double.isFinite(amperage)
+            || amperage <= 0.0D
+            || rawEut == null
+            || rawEut <= 0L
+            || duration == null
+            || duration < 1L
+            || duration > Integer.MAX_VALUE) {
+            return OverclockResult.invalidRecipe();
+        }
+        EnergySupply energy;
+        try {
+            energy = new EnergySupply(voltage, amperage);
+        } catch (IllegalArgumentException e) {
+            return OverclockResult.invalidRecipe();
+        }
+        RecipeCard recipe = new RecipeCard(
+            machineRecipeName == null ? "" : machineRecipeName,
+            rawEut,
+            duration.intValue(),
+            currentRecipeTier(),
+            machineRecipeNote,
+            machineRecipeInputs,
+            machineRecipeOutputs,
+            machinePrimaryProductIndex,
+            machineSecondaryProductIndex,
+            machineNeiHandlerId,
+            machineNeiRecipeIndex);
+        return OverclockMath.calculate(machineOverclockProfile, recipe, energy);
+    }
+
+    public String machineOverclockSummary() {
+        OverclockResult result = machineOverclockResult();
+        return switch (result.status()) {
+            case OK -> {
+                String summary = StatCollector.translateToLocalFormatted(
+                    "gui.gtmachinetips.machine.overclock_summary",
+                    result.overclocks(),
+                    result.calculatedEut(),
+                    result.calculatedDuration());
+                if (result.clippedVoltage()) {
+                    summary += " "
+                        + StatCollector.translateToLocal("gui.gtmachinetips.machine.overclock_clipped_voltage");
+                }
+                if (result.clippedAmperage()) {
+                    summary += " "
+                        + StatCollector.translateToLocal("gui.gtmachinetips.machine.overclock_clipped_amperage");
+                }
+                if (result.fractionalAmperage()) {
+                    summary += " "
+                        + StatCollector.translateToLocal("gui.gtmachinetips.machine.overclock_fractional_amperage");
+                }
+                yield summary;
+            }
+            case INSUFFICIENT_POWER -> StatCollector
+                .translateToLocalFormatted("gui.gtmachinetips.machine.overclock_insufficient", result.calculatedEut());
+            case INVALID_RECIPE -> StatCollector.translateToLocal("gui.gtmachinetips.machine.overclock_invalid");
+            case UNSUPPORTED -> StatCollector.translateToLocal("gui.gtmachinetips.machine.overclock_unsupported");
+            case UNKNOWN_PROFILE -> StatCollector.translateToLocal("gui.gtmachinetips.machine.overclock_unknown");
+        };
+    }
+
     public void beginRecipePick() {
         if (!clientSide || !machineEditing || recipePickActive) return;
         if (machineRecipeMapId.isEmpty()) {
@@ -1031,6 +1119,7 @@ public final class LineClientState {
                 card,
                 energy,
                 machineIcon,
+                machineOverclockProfile,
                 machineCanvasX,
                 machineCanvasY,
                 now);
@@ -1049,6 +1138,7 @@ public final class LineClientState {
                 machineName,
                 machineRecipeMapId,
                 machineIcon,
+                machineOverclockProfile,
                 card,
                 energy,
                 existing.canvasX(),

@@ -14,6 +14,7 @@ import com.kkkxia.gtmachinetips.line.domain.EnergySupply;
 import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.MachineLink;
+import com.kkkxia.gtmachinetips.line.domain.MachineOverclockProfile;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.domain.RecipeProduct;
@@ -139,6 +140,10 @@ public final class LineNbt {
                 .writeToNBT(iconTag);
             tag.setTag("machineIcon", iconTag);
         }
+        tag.setTag(
+            "overclock",
+            machine.overclockProfile()
+                .writeToNbt());
         tag.setInteger("canvasX", machine.canvasX());
         tag.setInteger("canvasY", machine.canvasY());
         tag.setLong("created", machine.createdAt());
@@ -159,6 +164,9 @@ public final class LineNbt {
         ItemStack machineIcon = tag.hasKey("machineIcon", 10)
             ? ItemStack.loadItemStackFromNBT(tag.getCompoundTag("machineIcon"))
             : null;
+        MachineOverclockProfile overclockProfile = tag.hasKey("overclock", 10)
+            ? MachineOverclockProfile.readFromNbt(tag.getCompoundTag("overclock"))
+            : MachineOverclockProfile.unknown();
         RecipeCard recipe = readRecipe(tag.getCompoundTag("recipe"));
         EnergySupply energy = readEnergy(tag.getCompoundTag("energy"));
         int canvasX = tag.hasKey("canvasX") ? tag.getInteger("canvasX") : defaultCanvasX(index);
@@ -170,6 +178,7 @@ public final class LineNbt {
             tag.getString("machineName"),
             tag.getString("recipeMap"),
             machineIcon,
+            overclockProfile == null ? MachineOverclockProfile.unknown() : overclockProfile,
             recipe,
             energy,
             canvasX,

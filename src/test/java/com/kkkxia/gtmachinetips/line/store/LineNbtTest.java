@@ -17,6 +17,7 @@ import com.kkkxia.gtmachinetips.line.domain.EnergySupply;
 import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.MachineLink;
+import com.kkkxia.gtmachinetips.line.domain.MachineOverclockProfile;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.domain.VoltageTier;
@@ -44,6 +45,10 @@ public class LineNbtTest {
             "gt.recipe.test",
             card,
             new EnergySupply(32L, 1.0D),
+            null,
+            MachineOverclockProfile.standardMulti(2, 128L, 1),
+            0,
+            0,
             1L);
         ProductionLine line = TestLines.line("NEI", machine);
 
@@ -53,6 +58,11 @@ public class LineNbtTest {
             .recipe();
         assertEquals("gregtech.nei.GTNEIDefaultHandler@test", result.neiHandlerId());
         assertEquals(7, result.neiRecipeIndex());
+        assertEquals(
+            MachineOverclockProfile.standardMulti(2, 128L, 1),
+            decoded.machines()
+                .get(0)
+                .overclockProfile());
     }
 
     @Test

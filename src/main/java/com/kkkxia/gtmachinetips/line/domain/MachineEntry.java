@@ -12,8 +12,8 @@ import org.jetbrains.annotations.Nullable;
  * kept. Canvas coordinates are the node position on the line board.
  */
 public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKey, @Nullable String machineName,
-    @Nullable String recipeMapId, @Nullable ItemStack machineIcon, RecipeCard recipe, EnergySupply energy, int canvasX,
-    int canvasY, long createdAt, long updatedAt, long revision) {
+    @Nullable String recipeMapId, @Nullable ItemStack machineIcon, MachineOverclockProfile overclockProfile,
+    RecipeCard recipe, EnergySupply energy, int canvasX, int canvasY, long createdAt, long updatedAt, long revision) {
 
     public MachineEntry {
         Objects.requireNonNull(id, "");
@@ -22,6 +22,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
         machineName = Objects.toString(machineName, "");
         recipeMapId = Objects.toString(recipeMapId, "");
         machineIcon = machineIcon == null ? null : machineIcon.copy();
+        overclockProfile = overclockProfile == null ? MachineOverclockProfile.unknown() : overclockProfile;
         Objects.requireNonNull(recipe, "");
         Objects.requireNonNull(energy, "");
     }
@@ -43,6 +44,23 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
 
     public static MachineEntry create(MachineHost host, String machineKey, String machineName, String recipeMapId,
         RecipeCard recipe, EnergySupply energy, @Nullable ItemStack machineIcon, int canvasX, int canvasY, long now) {
+        return create(
+            host,
+            machineKey,
+            machineName,
+            recipeMapId,
+            recipe,
+            energy,
+            machineIcon,
+            MachineOverclockProfile.unknown(),
+            canvasX,
+            canvasY,
+            now);
+    }
+
+    public static MachineEntry create(MachineHost host, String machineKey, String machineName, String recipeMapId,
+        RecipeCard recipe, EnergySupply energy, @Nullable ItemStack machineIcon,
+        MachineOverclockProfile overclockProfile, int canvasX, int canvasY, long now) {
         return new MachineEntry(
             UUID.randomUUID(),
             host,
@@ -50,6 +68,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
             machineName,
             recipeMapId,
             machineIcon,
+            overclockProfile,
             recipe,
             energy,
             canvasX,
@@ -67,6 +86,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
             machineName,
             recipeMapId,
             machineIcon,
+            overclockProfile,
             newRecipe,
             energy,
             canvasX,
@@ -84,6 +104,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
             machineName,
             recipeMapId,
             machineIcon,
+            overclockProfile,
             recipe,
             newEnergy,
             canvasX,
@@ -101,6 +122,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
             machineName,
             recipeMapId,
             machineIcon,
+            overclockProfile,
             recipe,
             energy,
             newCanvasX,
@@ -111,8 +133,9 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
     }
 
     public MachineEntry withContent(MachineHost newHost, String newMachineKey, String newMachineName,
-        String newRecipeMapId, @Nullable ItemStack newMachineIcon, RecipeCard newRecipe, EnergySupply newEnergy,
-        int newCanvasX, int newCanvasY, long newCreatedAt, long newUpdatedAt, long newRevision) {
+        String newRecipeMapId, @Nullable ItemStack newMachineIcon, MachineOverclockProfile newOverclockProfile,
+        RecipeCard newRecipe, EnergySupply newEnergy, int newCanvasX, int newCanvasY, long newCreatedAt,
+        long newUpdatedAt, long newRevision) {
         return new MachineEntry(
             id,
             newHost,
@@ -120,6 +143,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
             newMachineName,
             newRecipeMapId,
             newMachineIcon,
+            newOverclockProfile,
             newRecipe,
             newEnergy,
             newCanvasX,
@@ -135,6 +159,7 @@ public record MachineEntry(UUID id, MachineHost host, @Nullable String machineKe
             && machineName.equals(other.machineName)
             && recipeMapId.equals(other.recipeMapId)
             && sameIcon(machineIcon, other.machineIcon)
+            && overclockProfile.equals(other.overclockProfile)
             && recipe.equals(other.recipe)
             && energy.equals(other.energy)
             && canvasX == other.canvasX
