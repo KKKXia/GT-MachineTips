@@ -124,16 +124,13 @@ public final class MachineEditorOverlay {
                         : "")).color(NotebookDraw.RED)
                             .scale(0.58f)
                             .height(8));
-        card.child(
-            new TextWidget<>(
-                IKey.dynamic(
-                    () -> {
-                        String status = state.statusText();
-                        return status == null || status.isEmpty() ? state.machineOverclockSummary() : status;
-                    })).color(NotebookDraw.MUTED)
-                        .scale(0.52f)
-                        .height(18)
-                        .expanded());
+        card.child(new TextWidget<>(IKey.dynamic(() -> {
+            String status = state.statusText();
+            return status == null || status.isEmpty() ? state.machineOverclockSummary() : status;
+        })).color(NotebookDraw.MUTED)
+            .scale(0.52f)
+            .height(18)
+            .expanded());
 
         Flow actions = Flow.row()
             .widthRel(1f)
