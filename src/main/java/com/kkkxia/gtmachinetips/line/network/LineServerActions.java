@@ -283,7 +283,13 @@ public final class LineServerActions {
         } catch (RuntimeException ignored) {
             // Some custom MTEs do not expose an item form.
         }
-        MachineOverclockProfile overclockProfile = MachineOverclockProfiles.capture(metaTile, recipeMap);
+        MachineOverclockProfile overclockProfile;
+        try {
+            overclockProfile = MachineOverclockProfiles.capture(metaTile, recipeMap);
+        } catch (RuntimeException e) {
+            LOG.warn("Failed to capture overclock profile for {} at {}", metaTile.getMetaName(), host, e);
+            overclockProfile = MachineOverclockProfile.unknown();
+        }
         MachineCandidate candidate = new MachineCandidate(
             host,
             truncate(metaTile.getMetaName(), LineValidation.MAX_MACHINE_KEY),
