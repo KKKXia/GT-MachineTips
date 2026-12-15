@@ -26,8 +26,10 @@ import com.kkkxia.gtmachinetips.line.domain.MachineLink;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.domain.RecipeProduct;
+import com.kkkxia.gtmachinetips.line.overclock.ExpectedProduction;
 import com.kkkxia.gtmachinetips.line.overclock.OverclockMath;
 import com.kkkxia.gtmachinetips.line.overclock.OverclockResult;
+import com.kkkxia.gtmachinetips.line.overclock.ProductionRates;
 import com.kkkxia.gtmachinetips.notebook.LineClientState;
 
 import codechicken.nei.PositionedStack;
@@ -44,6 +46,8 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
 
     private static final int NODE_W = 120;
     private static final int NODE_H = 56;
+    private static final int RATE_LINE_STEP = 9;
+    private static final int MAX_RATE_LINES = 4;
     private static final int EMPTY_W = 120;
     private static final int EMPTY_H = 56;
     private static final int NEI_PADDING_X = 8;
@@ -174,7 +178,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
             int x = screenX(machine);
             int y = screenY(machine);
             int w = Math.max(34, Math.round(NODE_W * zoom));
-            int h = Math.max(18, Math.round(NODE_H * zoom));
+            int h = Math.max(18, Math.round(nodeHeight(machine) * zoom));
             boolean selected = machine.id()
                 .equals(activeId);
             boolean hovered = machine.id()
@@ -227,6 +231,19 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
             }
             NotebookDraw
                 .text(NotebookDraw.trim(recipe, textWidth, 0.56f), textX, y + 19, 0.56f, NotebookDraw.MUTED, false);
+            List<ExpectedProduction> productions = ProductionRates.forMachine(machine);
+            int rateLines = h >= 54 ? Math.min(MAX_RATE_LINES, productions.size()) : 0;
+            for (int i = 0; i < rateLines; i++) {
+                ExpectedProduction production = productions.get(i);
+                int omitted = i == rateLines - 1 ? productions.size() - rateLines : 0;
+                NotebookDraw.text(
+                    NotebookDraw.trim(rateLine(production, omitted), textWidth, 0.48f),
+                    textX,
+                    y + 30 + i * RATE_LINE_STEP,
+                    0.48f,
+                    production.secondary() ? NotebookDraw.AMBER : NotebookDraw.GREEN,
+                    false);
+            }
             String supply = String.format(
                 Locale.ROOT,
                 "%sA × %sV | %s",
@@ -236,7 +253,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 machine.energy()
                     .voltage(),
                 overclockShortLabel(OverclockMath.calculate(machine)));
-            NotebookDraw.text(NotebookDraw.trim(supply, textWidth, 0.53f), textX, y + h - 11, 0.53f, accent, false);
+            NotebookDraw.text(NotebookDraw.trim(supply, textWidth, 0.5f), textX, y + h - 10, 0.5f, accent, false);
 
             if (state.isActiveEditLockSelf()) {
                 int mid = y + h / 2;
@@ -244,6 +261,41 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 NotebookDraw.rect(x + w - 2, mid - 2, 4, 4, NotebookDraw.AMBER);
             }
         }
+    }
+
+    private static int nodeHeight(MachineEntry machine) {
+        int selected = machine.recipe()
+            .primaryProductIndices()
+            .size()
+            + machine.recipe()
+                .secondaryProductIndices()
+                .size();
+        int lines = Math.min(MAX_RATE_LINES, selected);
+        return NODE_H + Math.max(0, lines - 2) * RATE_LINE_STEP;
+    }
+
+    private static String rateLine(ExpectedProduction production, int omitted) {
+        StringBuilder line = new StringBuilder();
+        line.append(
+            StatCollector.translateToLocal(
+                production.secondary() ? "gui.gtmachinetips.notebook.secondary_rate"
+                    : "gui.gtmachinetips.notebook.primary_rate"))
+            .append(' ')
+            .append(formatRate(production.perSecond()))
+            .append("/s ")
+            .append(
+                production.product()
+                    .displayName());
+        if (omitted > 0) line.append(" +")
+            .append(omitted);
+        return line.toString();
+    }
+
+    private static String formatRate(double rate) {
+        if (rate >= 100.0D) return String.format(Locale.ROOT, "%.0f", rate);
+        if (rate >= 10.0D) return String.format(Locale.ROOT, "%.1f", rate);
+        if (rate >= 1.0D) return String.format(Locale.ROOT, "%.2f", rate);
+        return String.format(Locale.ROOT, "%.3f", rate);
     }
 
     private static String overclockShortLabel(OverclockResult result) {
@@ -435,7 +487,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         int nodeX = screenX(machine);
         int nodeY = screenY(machine);
         int nodeW = Math.max(34, Math.round(NODE_W * zoom));
-        int nodeH = Math.max(18, Math.round(NODE_H * zoom));
+        int nodeH = Math.max(18, Math.round(nodeHeight(machine) * zoom));
         int panelX = nodeX + nodeW + 8;
         int panelY = nodeY;
         if (panelX + hoverPanelW > width - 4) {
@@ -477,7 +529,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         int nodeX = screenX(machine);
         int nodeY = screenY(machine);
         int nodeW = Math.max(34, Math.round(NODE_W * zoom));
-        int nodeH = Math.max(18, Math.round(NODE_H * zoom));
+        int nodeH = Math.max(18, Math.round(nodeHeight(machine) * zoom));
         int minX = Math.min(nodeX, hoverPanelX);
         int minY = Math.min(nodeY, hoverPanelY);
         int maxX = Math.max(nodeX + nodeW, hoverPanelX + hoverPanelW);
@@ -691,7 +743,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 int x = screenX(machine);
                 int y = screenY(machine);
                 int w = Math.max(34, Math.round(NODE_W * zoom));
-                int h = Math.max(18, Math.round(NODE_H * zoom));
+                int h = Math.max(18, Math.round(nodeHeight(machine) * zoom));
                 int mid = y + h / 2;
                 if (NotebookDraw.inside(mx, my, x + w - 7, mid - 6, 12, 12)) {
                     connecting = true;
@@ -738,7 +790,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 int x = screenX(machine);
                 int y = screenY(machine);
                 int w = Math.max(34, Math.round(NODE_W * zoom));
-                int h = Math.max(18, Math.round(NODE_H * zoom));
+                int h = Math.max(18, Math.round(nodeHeight(machine) * zoom));
                 if (NotebookDraw.inside(mx, my, x, y, w, h)) {
                     ui.selectMachine(
                         machine.id()
@@ -899,7 +951,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
             minX = Math.min(minX, machine.canvasX());
             minY = Math.min(minY, machine.canvasY());
             maxX = Math.max(maxX, machine.canvasX() + NODE_W);
-            maxY = Math.max(maxY, machine.canvasY() + NODE_H);
+            maxY = Math.max(maxY, machine.canvasY() + nodeHeight(machine));
         }
         if (lastEditable) {
             int[] empty = emptySlot(line);
@@ -932,11 +984,12 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
 
     private int[] outputPort(MachineEntry machine) {
         return new int[] { screenX(machine) + Math.max(34, Math.round(NODE_W * zoom)),
-            screenY(machine) + Math.max(18, Math.round(NODE_H * zoom)) / 2 };
+            screenY(machine) + Math.max(18, Math.round(nodeHeight(machine) * zoom)) / 2 };
     }
 
     private int[] inputPort(MachineEntry machine) {
-        return new int[] { screenX(machine), screenY(machine) + Math.max(18, Math.round(NODE_H * zoom)) / 2 };
+        return new int[] { screenX(machine),
+            screenY(machine) + Math.max(18, Math.round(nodeHeight(machine) * zoom)) / 2 };
     }
 
     private MachineEntry machineAt(ProductionLine line, int mx, int my) {
@@ -944,7 +997,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
             int x = screenX(machine);
             int y = screenY(machine);
             int w = Math.max(34, Math.round(NODE_W * zoom));
-            int h = Math.max(18, Math.round(NODE_H * zoom));
+            int h = Math.max(18, Math.round(nodeHeight(machine) * zoom));
             if (NotebookDraw.inside(mx, my, x, y, w, h)) return machine;
         }
         return null;
@@ -1016,7 +1069,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         int maxY = Integer.MIN_VALUE;
         for (MachineEntry machine : line.machines()) {
             minX = Math.min(minX, machine.canvasX());
-            maxY = Math.max(maxY, machine.canvasY() + NODE_H);
+            maxY = Math.max(maxY, machine.canvasY() + nodeHeight(machine));
         }
         return new int[] { minX, maxY + 24 };
     }

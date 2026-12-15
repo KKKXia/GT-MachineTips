@@ -10,7 +10,7 @@ import net.minecraftforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
 
 /** One item or fluid output; stacks are snapshots, never live recipe references. */
-public record RecipeProduct(@Nullable ItemStack item, @Nullable FluidStack fluid) {
+public record RecipeProduct(@Nullable ItemStack item, @Nullable FluidStack fluid, double chance) {
 
     public RecipeProduct {
         if ((item == null) == (fluid == null)) {
@@ -18,14 +18,37 @@ public record RecipeProduct(@Nullable ItemStack item, @Nullable FluidStack fluid
         }
         item = item == null ? null : item.copy();
         fluid = fluid == null ? null : fluid.copy();
+        if (!Double.isFinite(chance)) chance = 1.0D;
+        chance = Math.max(0.0D, Math.min(1.0D, chance));
+    }
+
+    public RecipeProduct(ItemStack item, FluidStack fluid) {
+        this(item, fluid, 1.0D);
     }
 
     public static RecipeProduct of(ItemStack stack) {
-        return new RecipeProduct(Objects.requireNonNull(stack, "stack"), null);
+        return of(stack, 1.0D);
+    }
+
+    public static RecipeProduct of(ItemStack stack, double chance) {
+        return new RecipeProduct(Objects.requireNonNull(stack, "stack"), null, chance);
     }
 
     public static RecipeProduct of(FluidStack stack) {
-        return new RecipeProduct(null, Objects.requireNonNull(stack, "stack"));
+        return of(stack, 1.0D);
+    }
+
+    public static RecipeProduct of(FluidStack stack, double chance) {
+        return new RecipeProduct(null, Objects.requireNonNull(stack, "stack"), chance);
+    }
+
+    public int amount() {
+        if (item != null) return item.stackSize;
+        return fluid == null ? 0 : fluid.amount;
+    }
+
+    public double expectedAmount() {
+        return amount() * chance;
     }
 
     public boolean isItem() {
@@ -53,18 +76,20 @@ public record RecipeProduct(@Nullable ItemStack item, @Nullable FluidStack fluid
             fluid.writeToNBT(fluidTag);
             tag.setTag("fluid", fluidTag);
         }
+        if (chance < 1.0D) tag.setFloat("chance", (float) chance);
         return tag;
     }
 
     public static @Nullable RecipeProduct readFromNbt(NBTTagCompound tag) {
         if (tag == null || tag.hasNoTags()) return null;
+        double chance = tag.hasKey("chance") ? tag.getFloat("chance") : 1.0D;
         if (tag.hasKey("item", 10)) {
             ItemStack stack = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("item"));
-            return stack == null ? null : of(stack);
+            return stack == null ? null : of(stack, chance);
         }
         if (tag.hasKey("fluid", 10)) {
             FluidStack stack = FluidStack.loadFluidStackFromNBT(tag.getCompoundTag("fluid"));
-            return stack == null ? null : of(stack);
+            return stack == null ? null : of(stack, chance);
         }
         return null;
     }
@@ -73,6 +98,7 @@ public record RecipeProduct(@Nullable ItemStack item, @Nullable FluidStack fluid
     public boolean equals(Object other) {
         if (this == other) return true;
         if (!(other instanceof RecipeProduct product)) return false;
+        if (Double.compare(chance, product.chance) != 0) return false;
         if (item != null) {
             return product.item != null && ItemStack.areItemStacksEqual(item, product.item);
         }
@@ -83,13 +109,14 @@ public record RecipeProduct(@Nullable ItemStack item, @Nullable FluidStack fluid
 
     @Override
     public int hashCode() {
+        int result = Double.hashCode(chance);
         if (item != null) {
-            return 31 * Item.getIdFromItem(item.getItem()) + item.getItemDamage();
+            return 31 * result + 31 * Item.getIdFromItem(item.getItem()) + item.getItemDamage();
         }
         if (fluid != null && fluid.getFluid() != null) {
-            return 31 * fluid.getFluid()
+            return 31 * result + fluid.getFluid()
                 .getID() + fluid.amount;
         }
-        return 0;
+        return result;
     }
 }

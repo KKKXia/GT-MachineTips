@@ -93,13 +93,11 @@ public final class ProductSelectionOverlay extends Widget<ProductSelectionOverla
         } else {
             GuiDraw.drawFluidTexture(product.fluid(), x + 2, y + 2, 14, 14, 0);
         }
-        NotebookDraw.text(
-            NotebookDraw.trim(product.displayName(), width - 100, 0.52f),
-            x + 20,
-            y + 5,
-            0.52f,
-            NotebookDraw.TEXT,
-            false);
+        String label = product.displayName();
+        if (product.chance() < 1.0D) {
+            label += " (" + Math.round(product.chance() * 100.0D) + "%)";
+        }
+        NotebookDraw.text(NotebookDraw.trim(label, width - 100, 0.52f), x + 20, y + 5, 0.52f, NotebookDraw.TEXT, false);
         drawToggle(x + width - 88, y + 2, "gui.gtmachinetips.machine.product_main", index, false);
         drawToggle(x + width - 44, y + 2, "gui.gtmachinetips.machine.product_secondary", index, true);
     }
