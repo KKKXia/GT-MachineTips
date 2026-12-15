@@ -108,13 +108,13 @@ public final class MachineEditorOverlay {
                 state,
                 "gui.gtmachinetips.notebook.product_primary",
                 state::machinePrimaryProductLabel,
-                state::cycleMachinePrimaryProduct));
+                state::openProductSelection));
         card.child(
             productRow(
                 state,
                 "gui.gtmachinetips.notebook.product_secondary",
                 state::machineSecondaryProductLabel,
-                state::cycleMachineSecondaryProduct));
+                state::openProductSelection));
 
         card.child(
             new TextWidget<>(

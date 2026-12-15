@@ -196,7 +196,15 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
             drawHostIcon(machine, iconX, iconY, box, accent);
             drawProductIcon(
                 machine.recipe()
-                    .primaryProduct(),
+                    .primaryProducts()
+                    .stream()
+                    .findFirst()
+                    .orElse(
+                        machine.recipe()
+                            .secondaryProducts()
+                            .stream()
+                            .findFirst()
+                            .orElse(null)),
                 iconX,
                 iconY + box + gap,
                 box,
@@ -510,8 +518,8 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         GL11.glPopMatrix();
 
         for (HoverSlot slot : hoverSlots) {
-            boolean primary = recipe.primaryProductIndex() == slot.index();
-            boolean secondary = recipe.secondaryProductIndex() == slot.index();
+            boolean primary = recipe.isPrimaryProduct(slot.index());
+            boolean secondary = recipe.isSecondaryProduct(slot.index());
             if (!primary && !secondary) continue;
             int color = primary ? NotebookDraw.BLUE : 0xFFA371F7;
             int left = slot.x() - 1;

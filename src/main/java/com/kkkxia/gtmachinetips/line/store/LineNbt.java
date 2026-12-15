@@ -238,8 +238,8 @@ public final class LineNbt {
         tag.setString("note", recipe.note());
         tag.setTag("inputs", writeProducts(recipe.inputs()));
         tag.setTag("outputs", writeProducts(recipe.outputs()));
-        tag.setInteger("primary", recipe.primaryProductIndex());
-        tag.setInteger("secondary", recipe.secondaryProductIndex());
+        tag.setIntArray("primaryProducts", toIntArray(recipe.primaryProductIndices()));
+        tag.setIntArray("secondaryProducts", toIntArray(recipe.secondaryProductIndices()));
         tag.setString("neiHandler", recipe.neiHandlerId());
         tag.setInteger("neiIndex", recipe.neiRecipeIndex());
         return tag;
@@ -258,10 +258,34 @@ public final class LineNbt {
             tag.getString("note"),
             readProducts(tag.getTagList("inputs", Constants.NBT.TAG_COMPOUND)),
             readProducts(tag.getTagList("outputs", Constants.NBT.TAG_COMPOUND)),
-            tag.hasKey("primary") ? tag.getInteger("primary") : -1,
-            tag.hasKey("secondary") ? tag.getInteger("secondary") : -1,
+            readProductIndices(tag, "primaryProducts", "primary"),
+            readProductIndices(tag, "secondaryProducts", "secondary"),
             tag.getString("neiHandler"),
             tag.hasKey("neiIndex") ? tag.getInteger("neiIndex") : -1);
+    }
+
+    private static int[] toIntArray(List<Integer> values) {
+        int[] result = new int[values.size()];
+        for (int i = 0; i < values.size(); i++) {
+            result[i] = values.get(i);
+        }
+        return result;
+    }
+
+    private static List<Integer> readProductIndices(NBTTagCompound tag, String listKey, String legacyKey) {
+        if (tag.hasKey(listKey)) {
+            int[] values = tag.getIntArray(listKey);
+            List<Integer> result = new ArrayList<>(values.length);
+            for (int value : values) {
+                if (value >= 0 && !result.contains(value)) result.add(value);
+            }
+            return result;
+        }
+        if (tag.hasKey(legacyKey)) {
+            int value = tag.getInteger(legacyKey);
+            return value >= 0 ? List.of(value) : List.of();
+        }
+        return List.of();
     }
 
     private static NBTTagList writeProducts(List<RecipeProduct> products) {

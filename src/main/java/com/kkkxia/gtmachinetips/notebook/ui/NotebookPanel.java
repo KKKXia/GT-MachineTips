@@ -67,6 +67,7 @@ public final class NotebookPanel {
         panel.child(LineEditorOverlay.buildEditor(state));
         panel.child(LineEditorOverlay.buildDelete(state));
         panel.child(MachineEditorOverlay.build(state));
+        panel.child(new ProductSelectionOverlay(state));
         return panel;
     }
 

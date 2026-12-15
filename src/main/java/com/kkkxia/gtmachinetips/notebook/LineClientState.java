@@ -1,6 +1,7 @@
 package com.kkkxia.gtmachinetips.notebook;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -91,8 +92,9 @@ public final class LineClientState {
     private MachineOverclockProfile machineOverclockProfile = MachineOverclockProfile.unknown();
     private List<RecipeProduct> machineRecipeInputs = List.of();
     private List<RecipeProduct> machineRecipeOutputs = List.of();
-    private int machinePrimaryProductIndex = -1;
-    private int machineSecondaryProductIndex = -1;
+    private List<Integer> machinePrimaryProductIndices = List.of();
+    private List<Integer> machineSecondaryProductIndices = List.of();
+    private boolean productSelectionOpen;
     private String machineNeiHandlerId = "";
     private int machineNeiRecipeIndex = -1;
     private int machineCanvasX;
@@ -577,6 +579,7 @@ public final class LineClientState {
 
     public void beginMachineEditAt(int index) {
         if (!clientSide || editing || machineEditing || isBusy() || isCapturing()) return;
+        productSelectionOpen = false;
         ProductionLine line = selectedLine().orElse(null);
         if (line == null || index < 0 || index >= line.machineCount()) return;
         MachineEntry machine = line.machines()
@@ -597,10 +600,10 @@ public final class LineClientState {
             .inputs();
         machineRecipeOutputs = machine.recipe()
             .outputs();
-        machinePrimaryProductIndex = machine.recipe()
-            .primaryProductIndex();
-        machineSecondaryProductIndex = machine.recipe()
-            .secondaryProductIndex();
+        machinePrimaryProductIndices = machine.recipe()
+            .primaryProductIndices();
+        machineSecondaryProductIndices = machine.recipe()
+            .secondaryProductIndices();
         machineNeiHandlerId = machine.recipe()
             .neiHandlerId();
         machineNeiRecipeIndex = machine.recipe()
@@ -652,8 +655,9 @@ public final class LineClientState {
         machineRecipeTier = VoltageTier.ULV;
         machineRecipeInputs = List.of();
         machineRecipeOutputs = List.of();
-        machinePrimaryProductIndex = -1;
-        machineSecondaryProductIndex = -1;
+        machinePrimaryProductIndices = List.of();
+        machineSecondaryProductIndices = List.of();
+        productSelectionOpen = false;
         machineNeiHandlerId = "";
         machineNeiRecipeIndex = -1;
         machineRecipeTierManual = false;
@@ -671,6 +675,7 @@ public final class LineClientState {
     public void cancelMachineEdit() {
         if (!clientSide || !machineEditing || pendingSaveRequestId != -1) return;
         machineEditing = false;
+        productSelectionOpen = false;
         machineDeleteConfirm = false;
         recipePickActive = false;
         clearStatus();
@@ -758,42 +763,52 @@ public final class LineClientState {
         return machineRecipeOutputs;
     }
 
-    public int machinePrimaryProductIndex() {
-        return machinePrimaryProductIndex;
+    public List<Integer> machinePrimaryProductIndices() {
+        return machinePrimaryProductIndices;
     }
 
-    public int machineSecondaryProductIndex() {
-        return machineSecondaryProductIndex;
+    public List<Integer> machineSecondaryProductIndices() {
+        return machineSecondaryProductIndices;
     }
 
     public String machinePrimaryProductLabel() {
-        return productLabel(machinePrimaryProductIndex);
+        return productListLabel(machinePrimaryProductIndices);
     }
 
     public String machineSecondaryProductLabel() {
-        return productLabel(machineSecondaryProductIndex);
+        return productListLabel(machineSecondaryProductIndices);
     }
 
-    public void cycleMachinePrimaryProduct() {
-        if (machineRecipeOutputs.isEmpty()) return;
-        int next = (machinePrimaryProductIndex + 1) % machineRecipeOutputs.size();
-        machinePrimaryProductIndex = next;
-        if (machineSecondaryProductIndex == next) machineSecondaryProductIndex = -1;
-    }
-
-    public void cycleMachineSecondaryProduct() {
-        if (machineRecipeOutputs.isEmpty()) return;
-        int next = (machineSecondaryProductIndex + 1) % machineRecipeOutputs.size();
-        machineSecondaryProductIndex = next;
-        if (machinePrimaryProductIndex == next) machinePrimaryProductIndex = -1;
-    }
-
-    private String productLabel(int index) {
-        if (index < 0 || index >= machineRecipeOutputs.size()) {
-            return StatCollector.translateToLocal("gui.gtmachinetips.notebook.product_none");
-        }
+    public String machineProductName(int index) {
+        if (index < 0 || index >= machineRecipeOutputs.size()) return "";
         return machineRecipeOutputs.get(index)
             .displayName();
+    }
+
+    public boolean isMachineProductSelected(int index, boolean secondary) {
+        return (secondary ? machineSecondaryProductIndices : machinePrimaryProductIndices).contains(index);
+    }
+
+    public void openProductSelection() {
+        if (!machineEditing || machineRecipeOutputs.isEmpty()) return;
+        productSelectionOpen = true;
+    }
+
+    public void closeProductSelection() {
+        productSelectionOpen = false;
+    }
+
+    public boolean isProductSelectionOpen() {
+        return productSelectionOpen;
+    }
+
+    public void toggleMachineProduct(int index, boolean secondary) {
+        if (index < 0 || index >= machineRecipeOutputs.size()) return;
+        List<Integer> primary = new ArrayList<>(machinePrimaryProductIndices);
+        List<Integer> byproducts = new ArrayList<>(machineSecondaryProductIndices);
+        toggleIndex(primary, byproducts, index, secondary);
+        machinePrimaryProductIndices = List.copyOf(primary);
+        machineSecondaryProductIndices = List.copyOf(byproducts);
     }
 
     /** Selects a hovered recipe output directly from the canvas. */
@@ -808,25 +823,11 @@ public final class LineClientState {
             .size()) {
             return false;
         }
-        int primary = card.primaryProductIndex();
-        int secondaryIndex = card.secondaryProductIndex();
-        if (secondary) {
-            if (secondaryIndex == outputIndex) {
-                secondaryIndex = -1;
-            } else {
-                secondaryIndex = outputIndex;
-                if (primary == outputIndex) primary = -1;
-            }
-        } else {
-            if (primary == outputIndex) {
-                primary = -1;
-            } else {
-                primary = outputIndex;
-                if (secondaryIndex == outputIndex) secondaryIndex = -1;
-            }
-        }
+        List<Integer> primary = new ArrayList<>(card.primaryProductIndices());
+        List<Integer> byproducts = new ArrayList<>(card.secondaryProductIndices());
+        toggleIndex(primary, byproducts, outputIndex, secondary);
         long now = System.currentTimeMillis();
-        RecipeCard updatedCard = card.withSelection(primary, secondaryIndex);
+        RecipeCard updatedCard = card.withSelection(primary, byproducts);
         List<MachineEntry> machines = new ArrayList<>(line.machines());
         for (int i = 0; i < machines.size(); i++) {
             if (machines.get(i)
@@ -838,6 +839,34 @@ public final class LineClientState {
         }
         saveGraph(machines, line.links());
         return true;
+    }
+
+    private static void toggleIndex(List<Integer> primary, List<Integer> secondary, int index, boolean wantSecondary) {
+        List<Integer> target = wantSecondary ? secondary : primary;
+        List<Integer> opposite = wantSecondary ? primary : secondary;
+        if (target.contains(index)) {
+            target.remove(Integer.valueOf(index));
+        } else {
+            target.add(index);
+            opposite.remove(Integer.valueOf(index));
+            Collections.sort(target);
+        }
+    }
+
+    private String productListLabel(List<Integer> indices) {
+        if (indices.isEmpty()) {
+            return StatCollector.translateToLocal("gui.gtmachinetips.notebook.product_none");
+        }
+        StringBuilder result = new StringBuilder();
+        for (int index : indices) {
+            if (index < 0 || index >= machineRecipeOutputs.size()) continue;
+            if (result.length() > 0) result.append(", ");
+            result.append(
+                machineRecipeOutputs.get(index)
+                    .displayName());
+        }
+        return result.length() == 0 ? StatCollector.translateToLocal("gui.gtmachinetips.notebook.product_none")
+            : result.toString();
     }
 
     public String machineRecipeTierLabel() {
@@ -934,8 +963,8 @@ public final class LineClientState {
             machineRecipeNote,
             machineRecipeInputs,
             machineRecipeOutputs,
-            machinePrimaryProductIndex,
-            machineSecondaryProductIndex,
+            machinePrimaryProductIndices,
+            machineSecondaryProductIndices,
             machineNeiHandlerId,
             machineNeiRecipeIndex);
         return OverclockMath.calculate(machineOverclockProfile, recipe, energy);
@@ -1009,10 +1038,11 @@ public final class LineClientState {
         machineRecipeNote = card.note();
         machineRecipeInputs = card.inputs();
         machineRecipeOutputs = card.outputs();
-        machinePrimaryProductIndex = card.primaryProductIndex();
-        machineSecondaryProductIndex = card.secondaryProductIndex();
+        machinePrimaryProductIndices = card.primaryProductIndices();
+        machineSecondaryProductIndices = card.secondaryProductIndices();
         machineNeiHandlerId = card.neiHandlerId();
         machineNeiRecipeIndex = card.neiRecipeIndex();
+        productSelectionOpen = false;
         recipePickActive = false;
         recipePickMapId = "";
         setStatus(LineMessages.RECIPE_ADDED, false);
@@ -1047,6 +1077,7 @@ public final class LineClientState {
 
     public void saveMachine() {
         if (!clientSide || !machineEditing || pendingSaveRequestId != -1) return;
+        productSelectionOpen = false;
         ProductionLine line = findLine(machineLineId);
         if (line == null || machineHost == null) {
             machineEditing = false;
@@ -1086,8 +1117,8 @@ public final class LineClientState {
             note,
             machineRecipeInputs,
             machineRecipeOutputs,
-            machinePrimaryProductIndex,
-            machineSecondaryProductIndex,
+            machinePrimaryProductIndices,
+            machineSecondaryProductIndices,
             machineNeiHandlerId,
             machineNeiRecipeIndex);
 
