@@ -454,5 +454,10 @@ public final class MachineNodeWidget extends ParentWidget<MachineNodeWidget> imp
         public boolean canHover() {
             return true;
         }
+
+        @Override
+        public boolean canClickThrough() {
+            return true;
+        }
     }
 }

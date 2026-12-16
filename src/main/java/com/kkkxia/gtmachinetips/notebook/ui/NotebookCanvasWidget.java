@@ -481,6 +481,11 @@ public class NotebookCanvasWidget extends ParentWidget<NotebookCanvasWidget> imp
         public boolean canHover() {
             return true;
         }
+
+        @Override
+        public boolean canClickThrough() {
+            return true;
+        }
     }
 
     private int mouseX() {
