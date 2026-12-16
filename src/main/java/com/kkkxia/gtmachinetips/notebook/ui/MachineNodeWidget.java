@@ -195,7 +195,7 @@ public final class MachineNodeWidget extends ParentWidget<MachineNodeWidget> imp
         scrollData.texture(
             new Rectangle().color(0xFF40536D)
                 .cornerRadius(2));
-        ScrollWidget<?> scroll = new ScrollWidget<>(scrollData);
+        ScrollWidget<?> scroll = new ProductScrollWidget(scrollData);
         scroll.widthRel(1f)
             .height(scrollHeight)
             .disableThemeBackground(true)
@@ -441,6 +441,18 @@ public final class MachineNodeWidget extends ParentWidget<MachineNodeWidget> imp
 
         static String format(String key, long value) {
             return net.minecraft.util.StatCollector.translateToLocalFormatted(key, value);
+        }
+    }
+
+    private static final class ProductScrollWidget extends ScrollWidget<ProductScrollWidget> {
+
+        private ProductScrollWidget(VerticalScrollData data) {
+            super(data);
+        }
+
+        @Override
+        public boolean canHover() {
+            return true;
         }
     }
 }
