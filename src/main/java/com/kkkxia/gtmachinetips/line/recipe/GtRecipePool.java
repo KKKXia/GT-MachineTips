@@ -100,8 +100,10 @@ public final class GtRecipePool {
             VoltageTier.tierForRecipeEut(rawEut / amperage),
             copyItems(recipe.mInputs),
             copyItems(recipe.mOutputs),
+            itemOutputChances(recipe),
             copyFluids(recipe.mFluidInputs),
-            copyFluids(recipe.mFluidOutputs));
+            copyFluids(recipe.mFluidOutputs),
+            fluidOutputChances(recipe));
     }
 
     private static String firstOutputName(GTRecipe recipe) {
@@ -154,5 +156,31 @@ public final class GtRecipePool {
             }
         }
         return List.copyOf(copy);
+    }
+
+    private static List<Float> itemOutputChances(GTRecipe recipe) {
+        if (recipe.mOutputs == null || recipe.mOutputs.length == 0) return List.of();
+        List<Float> result = new ArrayList<>(recipe.mOutputs.length);
+        for (int i = 0; i < recipe.mOutputs.length; i++) {
+            if (recipe.mOutputs[i] != null) {
+                result.add(chance(recipe.getOutputChance(i)));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<Float> fluidOutputChances(GTRecipe recipe) {
+        if (recipe.mFluidOutputs == null || recipe.mFluidOutputs.length == 0) return List.of();
+        List<Float> result = new ArrayList<>(recipe.mFluidOutputs.length);
+        for (int i = 0; i < recipe.mFluidOutputs.length; i++) {
+            if (recipe.mFluidOutputs[i] != null) {
+                result.add(chance(recipe.getFluidOutputChance(i)));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static float chance(int value) {
+        return Math.max(0.0F, Math.min(1.0F, value / 10_000.0F));
     }
 }

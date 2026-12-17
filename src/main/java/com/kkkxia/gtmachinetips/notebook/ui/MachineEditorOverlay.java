@@ -35,7 +35,7 @@ public final class MachineEditorOverlay {
 
         Flow card = Flow.column()
             .width(350)
-            .height(294)
+            .height(304)
             .padding(10)
             .childPadding(3)
             .background(
@@ -108,13 +108,13 @@ public final class MachineEditorOverlay {
                 state,
                 "gui.gtmachinetips.notebook.product_primary",
                 state::machinePrimaryProductLabel,
-                state::cycleMachinePrimaryProduct));
+                state::openProductSelection));
         card.child(
             productRow(
                 state,
                 "gui.gtmachinetips.notebook.product_secondary",
                 state::machineSecondaryProductLabel,
-                state::cycleMachineSecondaryProduct));
+                state::openProductSelection));
 
         card.child(
             new TextWidget<>(
@@ -124,10 +124,13 @@ public final class MachineEditorOverlay {
                         : "")).color(NotebookDraw.RED)
                             .scale(0.58f)
                             .height(8));
-        card.child(
-            new TextWidget<>(IKey.dynamic(state::statusText)).color(NotebookDraw.MUTED)
-                .scale(0.55f)
-                .height(8));
+        card.child(new TextWidget<>(IKey.dynamic(() -> {
+            String status = state.statusText();
+            return status == null || status.isEmpty() ? state.machineOverclockSummary() : status;
+        })).color(NotebookDraw.MUTED)
+            .scale(0.52f)
+            .height(18)
+            .expanded());
 
         Flow actions = Flow.row()
             .widthRel(1f)
@@ -178,7 +181,7 @@ public final class MachineEditorOverlay {
 
         Flow frame = Flow.column()
             .width(352)
-            .height(296)
+            .height(306)
             .padding(1)
             .background(
                 new Rectangle().color(NotebookDraw.BORDER)

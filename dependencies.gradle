@@ -45,14 +45,69 @@ dependencies {
     api("com.github.GTNewHorizons:GT5-Unofficial:5.09.54.265:dev")
     api("com.github.GTNewHorizons:ModularUI2:2.3.92-1.7.10:dev")
 
-    testImplementation("junit:junit:4.13.2")
+//    api(gtnh("NotEnoughItems"))
+//    api(gtnh("GT5-Unofficial"))
+//    api(gtnh("Applied-Energistics-2-Unofficial"))
 
-//    api(gtnhDev("NotEnoughItems"))
-//    api(gtnhDev("GT5-Unofficial"))
-//    api(gtnhDev("Applied-Energistics-2-Unofficial"))
+    // GTNH mods
+    implementation(gtnh("GTNHLib"))
+    implementation(gtnh("StructureLib"))
+    compileOnly(gtnh("Angelica"))
+    compileOnly(gtnh("GuideNH")) { transitive = false }
+    // Tooltip title integration when ChromaticTooltips is present.
+    compileOnly(gtnh("ChromaticTooltips").replace("com.github.GTNewHorizons:", "com.github.slprime:")) { transitive = false }
+    implementation(gtnh("NewHorizonsCoreMod"))
+    implementation(gtnh("Hodgepodge"))
+    implementation(gtnh("supersolarpanels"))
+    implementation(gtnh("EnderCore"))
+    implementation(gtnh("EnderIO"))
+    implementation(gtnh("AE2FluidCraft-Rework"))
+    implementation(gtnh("Avaritia"))
+    implementation(gtnh("Avaritiaddons"))
+    implementation(gtnh("Eternal-Singularity"))
+    implementation(gtnh("Universal-Singularities"))
+    implementation(gtnh("ThaumicEnergistics"))
+    implementation(gtnh("AspectRecipeIndex"))
+    implementation(gtnh("Electro-Magic-Tools"))
+    implementation(gtnh("Botania"))
+    implementation(gtnh("BloodMagic"))
+    implementation(gtnh("WitcheryExtras"))
+    implementation(gtnh("ForestryMC"))
+    implementation(gtnh("MagicBees"))
+    implementation(gtnh("CropsNH"))
+    implementation(gtnh("Natura"))
+    implementation(gtnh("Galaxy-Space-GTNH"))
+    implementation(gtnh("twilightforest"))
+    implementation("net.industrial-craft:industrialcraft-2:2.2.828-experimental:dev")
+    implementation(rfg.deobf('curse.maven:advsolar-362768:2885953'))
+    implementation("thaumcraft:Thaumcraft:1.7.10-4.2.3.5:dev")
+    implementation(deobfCurse('witchery-69673:2234410'))
+    // TCNEIAdditions pulls the original Curse plugin transitively; declare it deobfuscated explicitly.
+    implementation(rfg.deobf("curse.maven:thaumcraft-nei-plugin-225095:2241913"))
+
+    // Compile-only due to conflicts with Thaumcraft and Advanced Solar Panels; see #150.
+    compileOnly(gtnh("amunra"))
+    // Development tools for multiblock construction and structure debugging.
+    runtimeOnlyNonPublishable(gtnh("BetterBuildersWands"))
+    runtimeOnlyNonPublishable(gtnh("BlockRenderer6343")) { transitive = false }
+    // NBT-aware structure previews for controllers with more than one layout.
+    compileOnly(gtnh("BlockRenderer6343")) { transitive = false }
+    // GT bee recipes need Thaumic Bases resources and Extra Bees products in the development client.
+    runtimeOnlyNonPublishable(gtnh("ThaumicBases"))
+    runtimeOnlyNonPublishable(gtnh("Binnie"))
+    // Genetic processing content for development recipe testing.
+    runtimeOnlyNonPublishable(gtnh("gendustry")) { transitive = false }
+    runtimeOnlyNonPublishable(gtnh("bdlib"))
+    runtimeOnlyNonPublishable(rfg.deobf("curse.maven:extra-utilities-225561:2264384"))
+    // Biome content for development world-generation testing.
+    runtimeOnlyNonPublishable(rfg.deobf("curse.maven:BiomesOPlenty-220318:2499612"))
+
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.joml:joml:1.10.8")
+    testImplementation("it.unimi.dsi:fastutil:8.5.18")
 }
 
-@SuppressWarnings('GrMethodMayBeStatic')
-String gtnhDev(String name, String classifier = "dev") {
-    return elytraModpackVersion.gtnh(name, classifier)
+String gtnh(String name) {
+    return project.elytraModpackVersion.gtnhdev(name)
 }

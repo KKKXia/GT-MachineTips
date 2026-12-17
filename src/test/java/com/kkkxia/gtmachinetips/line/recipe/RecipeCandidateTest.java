@@ -17,8 +17,12 @@ public class RecipeCandidateTest {
     @Test
     public void clampsProductSelectionWithoutProducts() {
         RecipeCard card = new RecipeCard("test", 32L, 20, VoltageTier.LV, "", List.of(), List.of(), 4, 9);
-        assertEquals(-1, card.primaryProductIndex());
-        assertEquals(-1, card.secondaryProductIndex());
+        assertTrue(
+            card.primaryProductIndices()
+                .isEmpty());
+        assertTrue(
+            card.secondaryProductIndices()
+                .isEmpty());
     }
 
     @Test

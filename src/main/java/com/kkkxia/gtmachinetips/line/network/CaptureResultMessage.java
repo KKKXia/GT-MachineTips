@@ -5,6 +5,7 @@ import net.minecraft.nbt.NBTTagCompound;
 
 import com.kkkxia.gtmachinetips.line.domain.MachineCandidate;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
+import com.kkkxia.gtmachinetips.line.domain.MachineOverclockProfile;
 
 import cpw.mods.fml.common.network.ByteBufUtils;
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
@@ -19,6 +20,7 @@ public final class CaptureResultMessage implements IMessage {
     private String machineName = "";
     private String recipeMapId = "";
     private NBTTagCompound machineIcon;
+    private NBTTagCompound overclock;
     private int dimension;
     private int x;
     private int y;
@@ -39,6 +41,8 @@ public final class CaptureResultMessage implements IMessage {
                 candidate.machineIcon()
                     .writeToNBT(this.machineIcon);
             }
+            this.overclock = candidate.overclockProfile()
+                .writeToNbt();
             this.dimension = candidate.host()
                 .dimension();
             this.x = candidate.host()
@@ -65,7 +69,14 @@ public final class CaptureResultMessage implements IMessage {
     public MachineCandidate candidate() {
         if (!success) return null;
         ItemStack icon = machineIcon == null ? null : ItemStack.loadItemStackFromNBT(machineIcon);
-        return new MachineCandidate(new MachineHost(dimension, x, y, z), machineKey, machineName, recipeMapId, icon);
+        MachineOverclockProfile profile = MachineOverclockProfile.readFromNbt(overclock);
+        return new MachineCandidate(
+            new MachineHost(dimension, x, y, z),
+            machineKey,
+            machineName,
+            recipeMapId,
+            icon,
+            profile == null ? MachineOverclockProfile.unknown() : profile);
     }
 
     @Override
@@ -79,6 +90,7 @@ public final class CaptureResultMessage implements IMessage {
             machineName = tag.getString("machineName");
             recipeMapId = tag.getString("recipeMap");
             machineIcon = tag.hasKey("icon", 10) ? tag.getCompoundTag("icon") : null;
+            overclock = tag.hasKey("overclock", 10) ? tag.getCompoundTag("overclock") : null;
             dimension = tag.getInteger("dim");
             x = tag.getInteger("x");
             y = tag.getInteger("y");
@@ -96,6 +108,7 @@ public final class CaptureResultMessage implements IMessage {
         tag.setString("machineName", machineName);
         tag.setString("recipeMap", recipeMapId);
         if (machineIcon != null) tag.setTag("icon", machineIcon);
+        if (overclock != null) tag.setTag("overclock", overclock);
         tag.setInteger("dim", dimension);
         tag.setInteger("x", x);
         tag.setInteger("y", y);

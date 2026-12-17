@@ -14,6 +14,7 @@ import com.kkkxia.gtmachinetips.line.domain.EnergySupply;
 import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
 import com.kkkxia.gtmachinetips.line.domain.MachineHost;
 import com.kkkxia.gtmachinetips.line.domain.MachineLink;
+import com.kkkxia.gtmachinetips.line.domain.MachineOverclockProfile;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
 import com.kkkxia.gtmachinetips.line.domain.RecipeProduct;
@@ -139,6 +140,10 @@ public final class LineNbt {
                 .writeToNBT(iconTag);
             tag.setTag("machineIcon", iconTag);
         }
+        tag.setTag(
+            "overclock",
+            machine.overclockProfile()
+                .writeToNbt());
         tag.setInteger("canvasX", machine.canvasX());
         tag.setInteger("canvasY", machine.canvasY());
         tag.setLong("created", machine.createdAt());
@@ -159,6 +164,9 @@ public final class LineNbt {
         ItemStack machineIcon = tag.hasKey("machineIcon", 10)
             ? ItemStack.loadItemStackFromNBT(tag.getCompoundTag("machineIcon"))
             : null;
+        MachineOverclockProfile overclockProfile = tag.hasKey("overclock", 10)
+            ? MachineOverclockProfile.readFromNbt(tag.getCompoundTag("overclock"))
+            : MachineOverclockProfile.unknown();
         RecipeCard recipe = readRecipe(tag.getCompoundTag("recipe"));
         EnergySupply energy = readEnergy(tag.getCompoundTag("energy"));
         int canvasX = tag.hasKey("canvasX") ? tag.getInteger("canvasX") : defaultCanvasX(index);
@@ -170,6 +178,7 @@ public final class LineNbt {
             tag.getString("machineName"),
             tag.getString("recipeMap"),
             machineIcon,
+            overclockProfile == null ? MachineOverclockProfile.unknown() : overclockProfile,
             recipe,
             energy,
             canvasX,
@@ -229,8 +238,8 @@ public final class LineNbt {
         tag.setString("note", recipe.note());
         tag.setTag("inputs", writeProducts(recipe.inputs()));
         tag.setTag("outputs", writeProducts(recipe.outputs()));
-        tag.setInteger("primary", recipe.primaryProductIndex());
-        tag.setInteger("secondary", recipe.secondaryProductIndex());
+        tag.setIntArray("primaryProducts", toIntArray(recipe.primaryProductIndices()));
+        tag.setIntArray("secondaryProducts", toIntArray(recipe.secondaryProductIndices()));
         tag.setString("neiHandler", recipe.neiHandlerId());
         tag.setInteger("neiIndex", recipe.neiRecipeIndex());
         return tag;
@@ -249,10 +258,34 @@ public final class LineNbt {
             tag.getString("note"),
             readProducts(tag.getTagList("inputs", Constants.NBT.TAG_COMPOUND)),
             readProducts(tag.getTagList("outputs", Constants.NBT.TAG_COMPOUND)),
-            tag.hasKey("primary") ? tag.getInteger("primary") : -1,
-            tag.hasKey("secondary") ? tag.getInteger("secondary") : -1,
+            readProductIndices(tag, "primaryProducts", "primary"),
+            readProductIndices(tag, "secondaryProducts", "secondary"),
             tag.getString("neiHandler"),
             tag.hasKey("neiIndex") ? tag.getInteger("neiIndex") : -1);
+    }
+
+    private static int[] toIntArray(List<Integer> values) {
+        int[] result = new int[values.size()];
+        for (int i = 0; i < values.size(); i++) {
+            result[i] = values.get(i);
+        }
+        return result;
+    }
+
+    private static List<Integer> readProductIndices(NBTTagCompound tag, String listKey, String legacyKey) {
+        if (tag.hasKey(listKey)) {
+            int[] values = tag.getIntArray(listKey);
+            List<Integer> result = new ArrayList<>(values.length);
+            for (int value : values) {
+                if (value >= 0 && !result.contains(value)) result.add(value);
+            }
+            return result;
+        }
+        if (tag.hasKey(legacyKey)) {
+            int value = tag.getInteger(legacyKey);
+            return value >= 0 ? List.of(value) : List.of();
+        }
+        return List.of();
     }
 
     private static NBTTagList writeProducts(List<RecipeProduct> products) {

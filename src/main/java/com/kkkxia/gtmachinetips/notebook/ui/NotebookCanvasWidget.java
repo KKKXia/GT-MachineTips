@@ -6,7 +6,6 @@ import java.util.Locale;
 import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
 import org.apache.logging.log4j.LogManager;
@@ -16,16 +15,16 @@ import org.lwjgl.opengl.GL11;
 
 import com.cleanroommc.modularui.api.UpOrDown;
 import com.cleanroommc.modularui.api.widget.Interactable;
-import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.drawable.Stencil;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widget.ScrollWidget;
 import com.cleanroommc.modularui.widget.Widget;
 import com.kkkxia.gtmachinetips.line.domain.MachineEntry;
 import com.kkkxia.gtmachinetips.line.domain.MachineLink;
 import com.kkkxia.gtmachinetips.line.domain.ProductionLine;
 import com.kkkxia.gtmachinetips.line.domain.RecipeCard;
-import com.kkkxia.gtmachinetips.line.domain.RecipeProduct;
 import com.kkkxia.gtmachinetips.notebook.LineClientState;
 
 import codechicken.nei.PositionedStack;
@@ -34,14 +33,16 @@ import cpw.mods.fml.relauncher.SideOnly;
 
 /** Infinite production-line canvas with manual pan/zoom and node hit testing. */
 @SideOnly(Side.CLIENT)
-public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implements Interactable {
+public class NotebookCanvasWidget extends ParentWidget<NotebookCanvasWidget> implements Interactable {
 
     private static final Logger LOG = LogManager.getLogger("gtmachinetips");
     private static final long NEI_RETRY_COOLDOWN_MS = 5_000L;
     private static volatile int neiReloadGeneration;
 
-    private static final int NODE_W = 120;
+    private static final int NODE_W = MachineNodeLayout.WIDTH;
     private static final int NODE_H = 56;
+    private static final int RATE_LINE_STEP = 9;
+    private static final int MAX_RATE_LINES = 4;
     private static final int EMPTY_W = 120;
     private static final int EMPTY_H = 56;
     private static final int NEI_PADDING_X = 8;
@@ -55,6 +56,10 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
 
     private final LineClientState state;
     private final NotebookUiState ui;
+    private final ParentWidget<?> nodeLayer;
+    private final NodeClipWidget nodeClip;
+    private final RecipeHoverOverlayWidget hoverOverlay;
+    private long nodeLayerRevision = Long.MIN_VALUE;
 
     private UUID canvasLineId;
     private float zoom = 1f;
@@ -95,6 +100,42 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
     public NotebookCanvasWidget(LineClientState state, NotebookUiState ui) {
         this.state = state;
         this.ui = ui;
+        this.nodeLayer = new ParentWidget<>().sizeRel(1f)
+            .disableThemeBackground(true);
+        this.nodeClip = new NodeClipWidget();
+        this.nodeClip.child(this.nodeLayer);
+        this.hoverOverlay = new RecipeHoverOverlayWidget();
+        child(this.nodeClip);
+        child(this.hoverOverlay);
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        syncNodeWidgets();
+    }
+
+    @Override
+    public boolean canHover() {
+        return true;
+    }
+
+    private void syncNodeWidgets() {
+        ProductionLine line = state.selectedLine()
+            .orElse(null);
+        long revision = line == null ? Long.MIN_VALUE : line.revision();
+        if (revision == nodeLayerRevision && nodeLayer.hasChildren()) return;
+        nodeLayerRevision = revision;
+        nodeLayer.removeAll();
+        if (line == null || line.machines()
+            .isEmpty()) {
+            nodeLayer.scheduleResize();
+            return;
+        }
+        for (MachineEntry machine : line.machines()) {
+            nodeLayer.child(new MachineNodeWidget(this, machine));
+        }
+        nodeLayer.scheduleResize();
     }
 
     @Override
@@ -128,6 +169,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         try {
             drawEmptySlot(line);
             drawLinks(line);
+            drawPorts(line);
             if (connecting) {
                 MachineEntry from = find(line, connectingFrom);
                 if (from != null) {
@@ -137,8 +179,6 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 }
             }
             updateHover(line, width, height);
-            drawNodes(line);
-            drawRecipeHover(line);
         } finally {
             Stencil.remove();
         }
@@ -165,143 +205,8 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
             .text(text, (width - NotebookDraw.textWidth(text, 0.8f)) / 2, height / 2, 0.8f, NotebookDraw.MUTED, false);
     }
 
-    private void drawNodes(ProductionLine line) {
-        UUID activeId = ui.selectedMachineId()
-            .isEmpty() ? null : parse(ui.selectedMachineId());
-        for (MachineEntry machine : line.machines()) {
-            int x = screenX(machine);
-            int y = screenY(machine);
-            int w = Math.max(34, Math.round(NODE_W * zoom));
-            int h = Math.max(18, Math.round(NODE_H * zoom));
-            boolean selected = machine.id()
-                .equals(activeId);
-            boolean hovered = machine.id()
-                .equals(hoverMachineId)
-                || machine.id()
-                    .equals(recipeMachineId);
-            int fill = selected ? 0xFF1C2A3A : hovered ? 0xFF1A2330 : NotebookDraw.SURFACE;
-            int border = selected ? NotebookDraw.BLUE : hovered ? 0xFF58A6FF : NotebookDraw.BORDER;
-            NotebookDraw.outlinedRoundedRect(x, y, w, h, 5, fill, border);
-            if (state.isActiveEditLockSelf()) {
-                NotebookDraw.dashedRect(x, y, w, h, 0x552F81F7);
-            }
-
-            int accent = tierColor(machine);
-            int box = Math.max(10, Math.round(18 * zoom));
-            int gap = Math.max(2, Math.round(3 * zoom));
-            int iconX = x + 6;
-            int iconY = y + 6;
-            drawHostIcon(machine, iconX, iconY, box, accent);
-            drawProductIcon(
-                machine.recipe()
-                    .primaryProduct(),
-                iconX,
-                iconY + box + gap,
-                box,
-                true);
-
-            int textX = iconX + box + 7;
-            int textWidth = Math.max(20, w - (textX - x) - 4);
-            float textScale = 0.68f;
-            String name = machine.machineName()
-                .isEmpty() ? machine.machineKey() : machine.machineName();
-            if (name == null || name.isEmpty()) {
-                name = StatCollector.translateToLocal("gui.gtmachinetips.notebook.unknown_machine");
-            }
-            NotebookDraw
-                .text(NotebookDraw.trim(name, textWidth, textScale), textX, y + 7, textScale, NotebookDraw.TEXT, false);
-            String recipe = machine.recipe()
-                .name();
-            if (recipe == null || recipe.isEmpty()) {
-                recipe = StatCollector.translateToLocal("gui.gtmachinetips.notebook.no_recipe");
-            }
-            NotebookDraw
-                .text(NotebookDraw.trim(recipe, textWidth, 0.56f), textX, y + 19, 0.56f, NotebookDraw.MUTED, false);
-            String supply = String.format(
-                Locale.ROOT,
-                "%sA × %sV",
-                trimNumber(
-                    machine.energy()
-                        .amperage()),
-                machine.energy()
-                    .voltage());
-            NotebookDraw.text(NotebookDraw.trim(supply, textWidth, 0.53f), textX, y + h - 11, 0.53f, accent, false);
-
-            if (state.isActiveEditLockSelf()) {
-                int mid = y + h / 2;
-                NotebookDraw.rect(x - 2, mid - 2, 4, 4, NotebookDraw.BLUE);
-                NotebookDraw.rect(x + w - 2, mid - 2, 4, 4, NotebookDraw.AMBER);
-            }
-        }
-    }
-
-    private void drawHostIcon(MachineEntry machine, int x, int y, int size, int accent) {
-        NotebookDraw.outlinedRoundedRect(x, y, size, size, 3, NotebookDraw.SURFACE_ALT, NotebookDraw.BORDER);
-        ItemStack icon = machine.machineIcon();
-        if (icon != null) {
-            GuiDraw.drawItem(icon, x + 1, y + 1, size - 2, size - 2, 0);
-            return;
-        }
-        String text = machine.machineName();
-        if (text == null || text.isEmpty()) {
-            text = machine.machineKey();
-        }
-        if (text == null || text.isEmpty()) {
-            text = "M";
-        }
-        String initial = text.substring(0, 1)
-            .toUpperCase(Locale.ROOT);
-        NotebookDraw.text(
-            initial,
-            x + (size - NotebookDraw.textWidth(initial, 0.7f)) / 2,
-            y + (size - 6) / 2,
-            0.7f,
-            accent,
-            false);
-    }
-
-    private void drawProductIcon(RecipeProduct product, int x, int y, int size, boolean emptyDashed) {
-        if (product == null) {
-            if (emptyDashed) {
-                NotebookDraw.dashedRect(x, y, size, size, NotebookDraw.BORDER);
-            } else {
-                NotebookDraw.outlinedRoundedRect(x, y, size, size, 3, NotebookDraw.SURFACE_ALT, NotebookDraw.BORDER);
-            }
-            NotebookDraw.text(
-                "?",
-                x + (size - NotebookDraw.textWidth("?", 0.65f)) / 2,
-                y + (size - 6) / 2,
-                0.65f,
-                NotebookDraw.MUTED,
-                false);
-            return;
-        }
-        drawProductSlot(product, x, y, size, false, false, "");
-    }
-
-    private void drawProductSlot(RecipeProduct product, int x, int y, int size, boolean primary, boolean secondary,
-        String marker) {
-        int border = primary ? NotebookDraw.GREEN : secondary ? NotebookDraw.AMBER : NotebookDraw.BORDER;
-        NotebookDraw.outlinedRoundedRect(x, y, size, size, 3, NotebookDraw.SURFACE_ALT, border);
-        if (product == null) return;
-        int inner = size - 2;
-        if (product.isItem()) {
-            GuiDraw.drawItem(product.item(), x + 1, y + 1, inner, inner, 0);
-        } else {
-            GuiDraw.drawFluidTexture(product.fluid(), x + 1, y + 1, inner, inner, 0);
-        }
-        if (!marker.isEmpty()) {
-            NotebookDraw.text(marker, x + 1, y + 1, 0.5f, primary ? NotebookDraw.GREEN : NotebookDraw.AMBER, false);
-        }
-        if (product.isFluid() && product.fluid() != null && product.fluid().amount > 0) {
-            NotebookDraw.text(
-                Integer.toString(product.fluid().amount),
-                x + size - NotebookDraw.textWidth(Integer.toString(product.fluid().amount), 0.4f) - 1,
-                y + size - 6,
-                0.4f,
-                NotebookDraw.MUTED,
-                false);
-        }
+    private static int nodeHeight(MachineEntry machine) {
+        return MachineNodeLayout.height(machine);
     }
 
     private void updateHover(ProductionLine line, int width, int height) {
@@ -414,7 +319,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         int nodeX = screenX(machine);
         int nodeY = screenY(machine);
         int nodeW = Math.max(34, Math.round(NODE_W * zoom));
-        int nodeH = Math.max(18, Math.round(NODE_H * zoom));
+        int nodeH = Math.max(18, Math.round(nodeHeight(machine) * zoom));
         int panelX = nodeX + nodeW + 8;
         int panelY = nodeY;
         if (panelX + hoverPanelW > width - 4) {
@@ -456,7 +361,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         int nodeX = screenX(machine);
         int nodeY = screenY(machine);
         int nodeW = Math.max(34, Math.round(NODE_W * zoom));
-        int nodeH = Math.max(18, Math.round(NODE_H * zoom));
+        int nodeH = Math.max(18, Math.round(nodeHeight(machine) * zoom));
         int minX = Math.min(nodeX, hoverPanelX);
         int minY = Math.min(nodeY, hoverPanelY);
         int maxX = Math.max(nodeX + nodeW, hoverPanelX + hoverPanelW);
@@ -497,8 +402,8 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         GL11.glPopMatrix();
 
         for (HoverSlot slot : hoverSlots) {
-            boolean primary = recipe.primaryProductIndex() == slot.index();
-            boolean secondary = recipe.secondaryProductIndex() == slot.index();
+            boolean primary = recipe.isPrimaryProduct(slot.index());
+            boolean secondary = recipe.isSecondaryProduct(slot.index());
             if (!primary && !secondary) continue;
             int color = primary ? NotebookDraw.BLUE : 0xFFA371F7;
             int left = slot.x() - 1;
@@ -518,6 +423,69 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
             0.45f,
             NotebookDraw.MUTED,
             false);
+    }
+
+    private final class RecipeHoverOverlayWidget extends Widget<RecipeHoverOverlayWidget> implements Interactable {
+
+        private RecipeHoverOverlayWidget() {
+            sizeRel(1f);
+            disableThemeBackground(true);
+        }
+
+        @Override
+        public boolean canHover() {
+            if (recipeMachineId == null) return false;
+            int mx = getContext().getAbsMouseX() - getArea().x;
+            int my = getContext().getAbsMouseY() - getArea().y;
+            return insideHoverPanel(mx, my);
+        }
+
+        @Override
+        public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
+            ProductionLine line = state.selectedLine()
+                .orElse(null);
+            if (line != null) drawRecipeHover(line);
+        }
+
+        @Override
+        public @NotNull Interactable.Result onMousePressed(int mouseButton) {
+            int mx = getContext().getAbsMouseX() - getArea().x;
+            int my = getContext().getAbsMouseY() - getArea().y;
+            if (!insideHoverPanel(mx, my)) return Interactable.Result.IGNORE;
+            if (state.isActiveEditLockSelf() && (mouseButton == 0 || mouseButton == 1)) {
+                for (HoverSlot slot : hoverSlots) {
+                    if (NotebookDraw.inside(mx, my, slot.x(), slot.y(), slot.size(), slot.size())) {
+                        state.selectRecipeProduct(recipeMachineId, slot.index(), mouseButton == 1);
+                        return Interactable.Result.SUCCESS;
+                    }
+                }
+            }
+            return Interactable.Result.SUCCESS;
+        }
+
+        @Override
+        public boolean onMouseScroll(UpOrDown scrollDirection, int amount) {
+            return true;
+        }
+    }
+
+    /** Clips the MUI2 node layer to the canvas viewport without introducing a real scroll axis. */
+    private static final class NodeClipWidget extends ScrollWidget<NodeClipWidget> {
+
+        private NodeClipWidget() {
+            sizeRel(1f);
+            disableThemeBackground(true);
+        }
+
+        @Override
+        public boolean canHover() {
+            return true;
+        }
+
+        @Override
+        public boolean canClickThrough() {
+            return true;
+        }
     }
 
     private int mouseX() {
@@ -552,6 +520,19 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 NotebookDraw.roundedRect(mx - 5, my - 5, 10, 10, 5, NotebookDraw.RED);
                 NotebookDraw.text("x", mx - 2, my - 3, 0.55f, 0xFFFFFFFF, false);
             }
+        }
+    }
+
+    private void drawPorts(ProductionLine line) {
+        if (!state.isActiveEditLockSelf()) return;
+        for (MachineEntry machine : line.machines()) {
+            int x = screenX(machine);
+            int y = screenY(machine);
+            int w = Math.max(34, Math.round(NODE_W * zoom));
+            int h = Math.max(18, Math.round(nodeHeight(machine) * zoom));
+            int mid = y + h / 2;
+            NotebookDraw.rect(x - 2, mid - 2, 4, 4, NotebookDraw.BLUE);
+            NotebookDraw.rect(x + w - 2, mid - 2, 4, 4, NotebookDraw.AMBER);
         }
     }
 
@@ -595,18 +576,6 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         if (line == null || state.isBusy()) return Result.ACCEPT;
         if (!fitted) fit();
 
-        if (recipeMachineId != null && insideHoverPanel(mx, my)) {
-            if (state.isActiveEditLockSelf() && (mouseButton == 0 || mouseButton == 1)) {
-                for (HoverSlot slot : hoverSlots) {
-                    if (NotebookDraw.inside(mx, my, slot.x(), slot.y(), slot.size(), slot.size())) {
-                        state.selectRecipeProduct(recipeMachineId, slot.index(), mouseButton == 1);
-                        return Result.SUCCESS;
-                    }
-                }
-            }
-            return Result.SUCCESS;
-        }
-
         if (mouseButton == 0 && my >= height - 24) {
             if (NotebookDraw.inside(mx, my, width - 74, height - 22, 18, 16)) {
                 zoom(1.1f, mx, my);
@@ -628,12 +597,6 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 if (connecting) {
                     connecting = false;
                     connectingFrom = null;
-                    return Result.SUCCESS;
-                }
-                MachineEntry node = machineAt(line, mx, my);
-                if (node != null) {
-                    toggleRecipePanel(node.id());
-                    hoverMachineId = node.id();
                     return Result.SUCCESS;
                 }
                 MachineLink edge = edgeAt(line, mx, my);
@@ -666,31 +629,6 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 return Result.SUCCESS;
             }
 
-            for (MachineEntry machine : line.machines()) {
-                int x = screenX(machine);
-                int y = screenY(machine);
-                int w = Math.max(34, Math.round(NODE_W * zoom));
-                int h = Math.max(18, Math.round(NODE_H * zoom));
-                int mid = y + h / 2;
-                if (NotebookDraw.inside(mx, my, x + w - 7, mid - 6, 12, 12)) {
-                    connecting = true;
-                    connectingFrom = machine.id();
-                    connectX = mx;
-                    connectY = my;
-                    return Result.SUCCESS;
-                }
-                if (NotebookDraw.inside(mx, my, x, y, w, h)) {
-                    draggingNode = true;
-                    dragMachineId = machine.id();
-                    dragDx = 0;
-                    dragDy = 0;
-                    ui.selectMachine(
-                        machine.id()
-                            .toString());
-                    return Result.SUCCESS;
-                }
-            }
-
             if (selectedEdgeFrom != null && selectedEdgeTo != null) {
                 MachineEntry from = find(line, selectedEdgeFrom);
                 MachineEntry to = find(line, selectedEdgeTo);
@@ -711,20 +649,6 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
                 selectedEdgeFrom = edge.fromMachineId();
                 selectedEdgeTo = edge.toMachineId();
                 return Result.SUCCESS;
-            }
-        } else {
-            for (MachineEntry machine : line.machines()) {
-                int x = screenX(machine);
-                int y = screenY(machine);
-                int w = Math.max(34, Math.round(NODE_W * zoom));
-                int h = Math.max(18, Math.round(NODE_H * zoom));
-                if (NotebookDraw.inside(mx, my, x, y, w, h)) {
-                    ui.selectMachine(
-                        machine.id()
-                            .toString());
-                    toggleRecipePanel(machine.id());
-                    return Result.SUCCESS;
-                }
             }
         }
 
@@ -840,6 +764,70 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         return true;
     }
 
+    Interactable.Result onNodePressed(MachineEntry machine, int mouseButton) {
+        ProductionLine line = state.selectedLine()
+            .orElse(null);
+        if (line == null || state.isBusy()) return Interactable.Result.STOP;
+        int mx = getContext().getAbsMouseX() - getArea().x;
+        int my = getContext().getAbsMouseY() - getArea().y;
+        if (mouseButton == 1) {
+            if (state.isActiveEditLockSelf()) {
+                if (connecting) {
+                    connecting = false;
+                    connectingFrom = null;
+                } else {
+                    toggleRecipePanel(machine.id());
+                    hoverMachineId = machine.id();
+                }
+            }
+            return Interactable.Result.SUCCESS;
+        }
+        if (mouseButton != 0) return Interactable.Result.STOP;
+
+        int x = screenX(machine);
+        int y = screenY(machine);
+        int w = Math.max(34, Math.round(NODE_W * zoom));
+        int h = Math.max(18, Math.round(nodeHeight(machine) * zoom));
+        int mid = y + h / 2;
+        if (state.isActiveEditLockSelf() && NotebookDraw.inside(mx, my, x + w - 7, mid - 6, 12, 12)) {
+            connecting = true;
+            connectingFrom = machine.id();
+            connectX = mx;
+            connectY = my;
+            return Interactable.Result.SUCCESS;
+        }
+        if (state.isActiveEditLockSelf()) {
+            draggingNode = true;
+            dragMachineId = machine.id();
+            dragDx = 0;
+            dragDy = 0;
+            lastMouseX = mx;
+            lastMouseY = my;
+            moved = false;
+            ui.selectMachine(
+                machine.id()
+                    .toString());
+        } else {
+            ui.selectMachine(
+                machine.id()
+                    .toString());
+            toggleRecipePanel(machine.id());
+        }
+        return Interactable.Result.SUCCESS;
+    }
+
+    void onNodeDragged(MachineEntry machine, int mouseButton) {
+        onMouseDrag(mouseButton, 0L);
+    }
+
+    boolean onNodeReleased(MachineEntry machine, int mouseButton) {
+        return onMouseRelease(mouseButton);
+    }
+
+    boolean onNodeScrolled(MachineEntry machine, UpOrDown direction, int amount) {
+        return onMouseScroll(direction, amount);
+    }
+
     private void zoom(float factor, int mouseX, int mouseY) {
         float old = zoom;
         zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * factor));
@@ -878,7 +866,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
             minX = Math.min(minX, machine.canvasX());
             minY = Math.min(minY, machine.canvasY());
             maxX = Math.max(maxX, machine.canvasX() + NODE_W);
-            maxY = Math.max(maxY, machine.canvasY() + NODE_H);
+            maxY = Math.max(maxY, machine.canvasY() + nodeHeight(machine));
         }
         if (lastEditable) {
             int[] empty = emptySlot(line);
@@ -897,25 +885,36 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         return canvasLineId != null && canvasLineId.equals(state.selectedLineIdForUi());
     }
 
-    private int screenX(MachineEntry machine) {
+    int screenX(MachineEntry machine) {
         int x = Math.round(panX + machine.canvasX() * zoom);
         return x + (machine.id()
             .equals(dragMachineId) ? dragDx : 0);
     }
 
-    private int screenY(MachineEntry machine) {
+    int screenY(MachineEntry machine) {
         int y = Math.round(panY + machine.canvasY() * zoom);
         return y + (machine.id()
             .equals(dragMachineId) ? dragDy : 0);
     }
 
+    float zoom() {
+        return zoom;
+    }
+
+    boolean isNodeSelected(MachineEntry machine) {
+        return machine.id()
+            .toString()
+            .equals(ui.selectedMachineId());
+    }
+
     private int[] outputPort(MachineEntry machine) {
         return new int[] { screenX(machine) + Math.max(34, Math.round(NODE_W * zoom)),
-            screenY(machine) + Math.max(18, Math.round(NODE_H * zoom)) / 2 };
+            screenY(machine) + Math.max(18, Math.round(nodeHeight(machine) * zoom)) / 2 };
     }
 
     private int[] inputPort(MachineEntry machine) {
-        return new int[] { screenX(machine), screenY(machine) + Math.max(18, Math.round(NODE_H * zoom)) / 2 };
+        return new int[] { screenX(machine),
+            screenY(machine) + Math.max(18, Math.round(nodeHeight(machine) * zoom)) / 2 };
     }
 
     private MachineEntry machineAt(ProductionLine line, int mx, int my) {
@@ -923,7 +922,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
             int x = screenX(machine);
             int y = screenY(machine);
             int w = Math.max(34, Math.round(NODE_W * zoom));
-            int h = Math.max(18, Math.round(NODE_H * zoom));
+            int h = Math.max(18, Math.round(nodeHeight(machine) * zoom));
             if (NotebookDraw.inside(mx, my, x, y, w, h)) return machine;
         }
         return null;
@@ -995,7 +994,7 @@ public class NotebookCanvasWidget extends Widget<NotebookCanvasWidget> implement
         int maxY = Integer.MIN_VALUE;
         for (MachineEntry machine : line.machines()) {
             minX = Math.min(minX, machine.canvasX());
-            maxY = Math.max(maxY, machine.canvasY() + NODE_H);
+            maxY = Math.max(maxY, machine.canvasY() + nodeHeight(machine));
         }
         return new int[] { minX, maxY + 24 };
     }
